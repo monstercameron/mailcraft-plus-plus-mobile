@@ -10,6 +10,8 @@
 |:--:|:--:|:--:|:--:|
 | [![Inbox with two urgent deadlines](docs/personal-mail/android-inbox.png)](docs/personal-mail/android-inbox.png) | [![Quote with a deadline and saved summary](docs/personal-mail/android-detail.png)](docs/personal-mail/android-detail.png) | [![Bank and bookstore results for Harbor](docs/personal-mail/android-search.png)](docs/personal-mail/android-search.png) | [![Recent verification codes with copy buttons](docs/personal-mail/android-codes.png)](docs/personal-mail/android-codes.png) |
 
+[Private folders](docs/personal-mail/android-folders.png) · [Settings in light mode](docs/personal-mail/android-settings.png) · [Settings in dark mode](docs/personal-mail/android-settings-dark.png)
+
 These screens come from the Compose gallery on an ARM64 emulator. The messages, addresses and verification codes are fictional.
 
 ## One mailbox, two projects
@@ -27,6 +29,7 @@ The app works with one synced Gmail account. It uses the relay's `/reader/v1` AP
 - **Find something fast.** Search senders, subjects, folders, categories, summaries and previews. Copy a recent code in one tap. Never-scan exclusions also apply on the phone.
 - **Check private folders.** See unread and read counts below each folder name, including messages beyond the first page. Requires MailCraft++ relay v0.16.0 or later.
 - **Read comfortably.** Choose system, light or dark mode. Read formatted email with images hidden. Show them once or remember a choice for that message.
+- **Manage this phone.** The Settings gear opens appearance, mail alerts, app lock, updates and sign-out. Back returns to the same message or list.
 - **Keep alerts discreet.** Optional background checks use Android's scheduler. Notifications hide the sender, subject, body and codes. Delivery can be delayed by power management.
 
 Pages contain up to 30 messages and the app holds at most 120 loaded rows. Sending, deleting, mailbox editing, full-body search and offline mail storage are outside this preview. The phone makes no model requests.
@@ -51,7 +54,7 @@ The unsigned package is at `build/outputs/apk/release/PersonalReader-release-uns
 
 ### Update without Google Play
 
-Once you have v0.13.0 or later, tap **Check for updates** on the sign-in screen or open **Folders → Check for updates**. The app asks your own relay for the available version and download size. Tap **Download** to fetch it. MailCraft++ checks that it is a newer build of the same app with the same signing certificate.
+Tap the gear in the top right and select **Settings → Check for updates**. This also works before sign-in. On versions 0.13.x and 0.14.x, use **Folders → Check for updates**. The app asks your own relay for the available version and download size. Tap **Download** to fetch it. MailCraft++ checks that it is a newer build of the same app with the same signing certificate.
 
 If Android prompts for permission, tap **Open settings**, enable **Allow from this source** for MailCraft++ and return. Tap **Install update** and confirm in Android. You can turn the permission off again afterward. No background downloads or automatic installs run.
 
@@ -59,7 +62,7 @@ On an older version, install the latest signed APK from your relay's web lock sc
 
 ### Before you put mail on a phone
 
-**Lock on exit is off by default.** Anyone who can open your unlocked phone can read your signed-in mailbox. Enable **Folders → App lock** for a supported strong fingerprint, face unlock or owner sign-in. If the phone goes missing, revoke both the reader and alert sessions in the web app's Security settings.
+**Lock on exit is off by default.** Anyone who can open your unlocked phone can read your signed-in mailbox. Enable **Settings → App lock** for a supported strong fingerprint, face unlock or owner sign-in. If the phone goes missing, revoke both the reader and alert sessions in the web app's Security settings.
 
 Remote images can reveal your IP address and open time to the image host after approval. [Read about images, credentials and session lifetimes](docs/reader.md).
 

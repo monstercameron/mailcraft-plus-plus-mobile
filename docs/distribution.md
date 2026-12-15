@@ -30,6 +30,6 @@ The Android client from v0.13.0 uses the existing public `/android/MailCraft.apk
 - Publish a higher three-part version with the original application ID and signing key. Keep the same HTTPS origin so existing readers can discover updates.
 - Serve the file directly with HTTP 200, `Content-Length`, `X-APK-Version` and `Content-Type: application/vnd.android.package-archive` for HEAD and GET. Keep the APK within 96 MiB. The client rejects redirects, missing version information and a changed version or length during download.
 - On request, the reader streams the APK into private cache and checks the downloaded package, current signer set, version name and version code. It shares only a read-only content URI with the installer. The app does not send the reader token. Android requires the user's approval.
-- On a test phone, install the previous build, publish the new one, check for updates in Folders and confirm the installed version afterward. Test the sign-in screen too.
+- On a test phone, install the previous build, publish the new one, check for updates in Settings and confirm the installed version afterward. Test the sign-in screen too.
 
 Look for `X-APK-Version` and `X-APK-MD5`. Use MD5 only to check for transfer errors. Verify authenticity with the signing certificate fingerprint through a trusted channel.

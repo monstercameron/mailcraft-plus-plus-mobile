@@ -2,6 +2,8 @@
 
 [Back to setup](../README.md)
 
+Tap the gear at the top right to open **Settings**. Before sign-in you can change the appearance or check for updates. Unlock to manage notifications, app lock and sign-out. Use Back to return to your mail.
+
 Short Android toasts confirm changes to mail alerts, app lock and appearance without moving the message list. A copy confirmation never includes the verification code. Errors that need attention stay on screen.
 
 ## HTML and images
@@ -14,17 +16,17 @@ An approved remote image is fetched directly by the phone. The host may learn yo
 
 ## App lock
 
-**Lock on exit** starts off. After a successful sign-in, anyone who can open the unlocked phone can read the mailbox. Select **Lock off** in the toolbar or **Folders → App lock** to change this. With the switch on, leaving the app hides the mail. **Lock now** also becomes available. Android chooses an enrolled strong fingerprint or face sensor. A phone without a supported biometric uses the owner password and any required second factor. The app never receives a fingerprint or face image.
+**Lock on exit** starts off. After a successful sign-in, anyone who can open the unlocked phone can read the mailbox. Open **Settings → App lock** to change this. With the switch on, leaving the app hides the mail. **Lock now** also becomes available. Android chooses an enrolled strong fingerprint or face sensor. A phone without a supported biometric uses the owner password and any required second factor. The app never receives a fingerprint or face image.
 
 **Sign out** removes the phone key and stops local mail alerts. To disconnect a lost phone, revoke **Android reader** and any separate **Android mail alerts** entry in web Security. Reconnect with owner sign-in if you change biometrics, revoke the device, restart the relay or reach the 30-day device limit.
 
 ## Appearance
 
-Tap the appearance icon on the unlock screen or toolbar, or open **Folders → Appearance**. **System default** follows Android as it changes. **Light** and **Dark** override the phone setting until you choose another option. The choice stays on this device across locks and restarts.
+Open **Settings → Appearance**. **System default** follows Android as it changes. **Light** and **Dark** override the phone setting until you choose another option. The choice stays on this device across locks and restarts.
 
 ## Background mail alerts
 
-Unlock the reader, tap the bell, select **Enable alerts** and allow Android notifications. Use the same bell to turn them off. While the reader is open, the first Inbox page follows changes to the synced Gmail index. Switching apps stops the foreground timer. Background alerts follow the same privacy rules with either lock setting.
+Unlock the reader, turn on **Settings → Mail alerts** and allow Android notifications. Use the same switch to turn them off. While the reader is open, the first Inbox page follows changes to the synced Gmail index. Switching apps stops the foreground timer. Background alerts follow the same privacy rules with either lock setting.
 
 The Go relay checks Gmail. Android schedules a small check roughly every 15 minutes when connected and battery allows. Sleep and power management can delay delivery. Multiple arrivals produce one private notification without sender, subject, body or codes. Opening the reader loads current mail after sign-in. There is no always-on phone connection or third-party push service.
 

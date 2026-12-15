@@ -21,6 +21,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -31,6 +35,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -57,7 +63,7 @@ class MainActivity : ComponentActivity() {
     private var watcher: Job? = null
     private var updateDialog by mutableStateOf(false)
     private var appearanceDialog by mutableStateOf(false)
-    private var alertDialog by mutableStateOf(false)
+    private var settingsOpen by mutableStateOf(false)
     private var changingAlerts by mutableStateOf(false)
     private var alertFailure: String? = null
 
@@ -91,7 +97,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun toggleAlerts() {
-        alertDialog = false
+        if (changingAlerts) return
         if (MailAlerts.enabled(this)) changeAlerts(false)
         else if (MailAlerts.permitted(this)) changeAlerts(true)
         else if (
@@ -163,63 +169,72 @@ class MainActivity : ComponentActivity() {
                 window.insetsController?.setSystemBarsAppearance(if (dark) 0 else mask, mask)
             }
             ReaderTheme(mode) {
-                if (checking) {
-                    Surface(Modifier.fillMaxSize()) {
-                        Box(contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                    }
-                } else if (session.isEmpty()) {
-                    key(lockedEpoch) {
-                        SignIn(
-                            ui.busy,
-                            ui.notice,
-                            lockEnabled,
-                            canResume,
-                            ::reopen,
-                            ::login,
-                            { updateDialog = true },
-                        ) {
-                            appearanceDialog = true
+                // Keep the current list, open message or sign-in form in place behind Settings.
+                // Opening it never issues a reader page request or changes the mailbox snapshot.
+                Box(Modifier.fillMaxSize()) {
+                    val covered = settingsOpen && !checking
+                    Box(
+                        if (covered) Modifier.clearAndSetSemantics { hideFromAccessibility() }
+                        else Modifier
+                    ) {
+                        if (checking) {
+                            Surface(Modifier.fillMaxSize()) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator()
+                                }
+                            }
+                        } else if (session.isEmpty()) {
+                            key(lockedEpoch) {
+                                SignIn(
+                                    ui.busy,
+                                    ui.notice,
+                                    lockEnabled,
+                                    canResume,
+                                    ::reopen,
+                                    ::login,
+                                ) {
+                                    settingsOpen = true
+                                }
+                            }
+                        } else {
+                            BackHandler(enabled = !covered) { action("back", "") }
+                            ReaderViews(ui.copy(lockEnabled = lockEnabled), ::action)
                         }
                     }
-                } else {
-                    BackHandler { action("back", "") }
-                    ReaderViews(
-                        ui.copy(alerts = MailAlerts.enabled(this), lockEnabled = lockEnabled),
-                        ::action,
-                    )
-                    if (lockDialog) {
-                        LockSettings(
-                            lockEnabled,
-                            PhoneKey.canScan(this),
-                            changingLock,
-                            ::changeLock,
-                            dismiss = { lockDialog = false },
-                            lockNow = { if (lockEnabled) hide() },
-                            signOut = { hide(signOut = true) },
-                        )
-                    }
-                    if (alertDialog) {
-                        val enabled = MailAlerts.enabled(this)
-                        AlertDialog(
-                            onDismissRequest = { alertDialog = false },
-                            title = { Text("Background mail alerts") },
-                            text = {
-                                Text(
-                                    if (enabled)
-                                        "Android checks for new mail about every 15 minutes when online and battery allows. Alerts hide senders and message text."
-                                    else
-                                        "Get a private notification when mail arrives. Android batches checks about every 15 minutes and can delay them to save battery."
-                                )
-                            },
-                            confirmButton = {
-                                TextButton(onClick = ::toggleAlerts) {
-                                    Text(if (enabled) "Turn off" else "Enable alerts")
-                                }
-                            },
-                            dismissButton = {
-                                TextButton(onClick = { alertDialog = false }) { Text("Cancel") }
-                            },
-                        )
+                    BackHandler(enabled = covered) { settingsOpen = false }
+                    if (!checking) {
+                        AnimatedVisibility(
+                            visible = settingsOpen,
+                            enter = slideInHorizontally(tween(245)) { it },
+                            exit = slideOutHorizontally(tween(200)) { it },
+                        ) {
+                            val signedIn = session.isNotEmpty()
+                            SettingsScreen(
+                                signedIn = signedIn,
+                                alerts = signedIn && MailAlerts.enabled(this@MainActivity),
+                                lockEnabled = lockEnabled,
+                                canScan =
+                                    signedIn &&
+                                        lockEnabled &&
+                                        remember(lockEnabled) {
+                                            PhoneKey.canScan(this@MainActivity)
+                                        },
+                                changingAlerts = changingAlerts,
+                                changingLock = changingLock,
+                                error =
+                                    ui.notice
+                                        .takeIf { it == alertFailure || it == LOCK_FAILURE }
+                                        .orEmpty(),
+                                onBack = { settingsOpen = false },
+                            ) { option ->
+                                if (settingsOpen)
+                                    when (option) {
+                                        "theme" -> appearanceDialog = true
+                                        "updates" -> updateDialog = true
+                                        else -> if (signedIn) action(option, "")
+                                    }
+                            }
+                        }
                     }
                 }
                 if (updateDialog) UpdateDialog { updateDialog = false }
@@ -284,7 +299,6 @@ class MainActivity : ComponentActivity() {
     private var phone: PhoneKey? = null
     private var authentication: Job? = null
     private var lockEnabled by mutableStateOf(false)
-    private var lockDialog by mutableStateOf(false)
     private var changingLock by mutableStateOf(false)
     private var checking by mutableStateOf(true)
     private var canResume by mutableStateOf(false)
@@ -312,8 +326,6 @@ class MainActivity : ComponentActivity() {
         changingLock = false
         checking = true
         appearanceDialog = false
-        alertDialog = false
-        lockDialog = false
         if (lockEnabled || session.isEmpty()) hide()
         super.onStop()
     }
@@ -323,8 +335,7 @@ class MainActivity : ComponentActivity() {
         watcher?.cancel()
         authentication?.cancel()
         appearanceDialog = false
-        alertDialog = false
-        lockDialog = false
+        settingsOpen = false
         alertFailure = null
         val old = session
         val forget = signOut || phone?.biometric != true
@@ -460,7 +471,6 @@ class MainActivity : ComponentActivity() {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    lockDialog = false
                     if (e is UnlockDismissed) announce("App lock unchanged")
                     else ui = ui.copy(notice = LOCK_FAILURE)
                 } finally {
@@ -582,11 +592,11 @@ class MainActivity : ComponentActivity() {
             return
         }
         when (kind) {
-            "alerts" -> if (!changingAlerts) alertDialog = true
-            "lock" -> lockDialog = true
+            "settings" -> settingsOpen = true
+            "alerts" -> toggleAlerts()
+            "lock" -> changeLock(!lockEnabled)
             "lockNow" -> if (lockEnabled) hide()
-            "updates" -> updateDialog = true
-            "theme" -> appearanceDialog = true
+            "signOut" -> hide(signOut = true)
             "refresh" -> load(ui.screen, ui.query, ui.folder)
             "more" -> if (!ui.busy && ui.more) load(ui.screen, ui.query, ui.folder, more = true)
             "tab" -> load(value)
@@ -640,8 +650,7 @@ private fun SignIn(
     remembered: Boolean,
     resume: () -> Unit,
     submit: (String, String) -> Unit,
-    updates: () -> Unit,
-    appearance: () -> Unit,
+    settings: () -> Unit,
 ) {
     var pass by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
@@ -660,7 +669,7 @@ private fun SignIn(
                     Modifier.weight(1f),
                     style = MaterialTheme.typography.headlineLarge,
                 )
-                AppearanceButton(appearance)
+                SettingsButton(settings)
             }
             Text("Private reader", style = MaterialTheme.typography.titleLarge)
             Text(BuildConfig.ORIGIN)
@@ -711,9 +720,6 @@ private fun SignIn(
                 else "This phone stays signed in. Turn on App lock to lock when you leave.",
                 style = MaterialTheme.typography.bodyMedium,
             )
-            TextButton(onClick = updates, enabled = !busy) {
-                Text("Check for updates · v${BuildConfig.VERSION_NAME}")
-            }
         }
     }
 }

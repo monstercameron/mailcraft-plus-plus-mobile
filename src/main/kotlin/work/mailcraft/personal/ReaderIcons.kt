@@ -31,12 +31,30 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
+// The same eight-tooth outline is used on every screen. Scale it to the icon at draw time.
+private val gearOutline = buildList {
+    val tooth = listOf(-0.26 to 8.0, -0.17 to 10.2, 0.17 to 10.2, 0.26 to 8.0)
+    repeat(8) { index ->
+        for ((step, radius) in tooth) {
+            val angle = (index + step) * Math.PI / 4
+            add(
+                Offset(
+                    (12 + radius * kotlin.math.cos(angle)).toFloat(),
+                    (12 + radius * kotlin.math.sin(angle)).toFloat(),
+                )
+            )
+        }
+    }
+}
+
 internal enum class LineGlyph {
     Inbox,
     Key,
     Search,
     Folder,
     Bell,
+    Settings,
+    SignOut,
     Lock,
     SystemTheme,
     Sun,
@@ -162,6 +180,29 @@ internal fun GlyphIcon(glyph: LineGlyph, tint: Color, size: Dp) {
                         close()
                     }
                 drawPath(p, tint, style = s)
+            }
+            LineGlyph.Settings -> {
+                val gear = Path()
+                gearOutline.forEachIndexed { i, offset ->
+                    val point = pt(offset.x, offset.y)
+                    if (i == 0) gear.moveTo(point.x, point.y) else gear.lineTo(point.x, point.y)
+                }
+                gear.close()
+                drawPath(gear, tint, style = s)
+                drawCircle(tint, w * 3.3f / 24f, center, style = s)
+            }
+            LineGlyph.SignOut -> {
+                val frame =
+                    Path().apply {
+                        moveTo(w * .5f, h * .125f)
+                        lineTo(w * .125f, h * .125f)
+                        lineTo(w * .125f, h * .875f)
+                        lineTo(w * .5f, h * .875f)
+                    }
+                drawPath(frame, tint, style = s)
+                drawLine(tint, pt(9f, 12f), pt(21f, 12f), s.width, StrokeCap.Round)
+                drawLine(tint, pt(17f, 8f), pt(21f, 12f), s.width, StrokeCap.Round)
+                drawLine(tint, pt(17f, 16f), pt(21f, 12f), s.width, StrokeCap.Round)
             }
             LineGlyph.Bell -> {
                 val bell =

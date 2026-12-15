@@ -48,12 +48,30 @@ class ReaderTest {
         context.getSharedPreferences("reader_device", Context.MODE_PRIVATE).edit().clear().commit()
     }
 
+    private fun settings() {
+        show(By.desc("Settings")).click()
+        show(By.text("Settings"))
+        device.waitForIdle()
+    }
+
+    private fun closeSettings() {
+        show(By.desc("Back")).click()
+        assertTrue(device.wait(Until.gone(By.text("Settings")), 5000))
+        device.waitForIdle()
+    }
+
+    private fun signOut() {
+        show(By.text("Sign out")).click()
+        show(By.text("Sign out on this phone?"))
+        show(By.text("Sign out")).click()
+        show(By.text("Unlock"))
+    }
+
     private fun enableLock() {
-        show(By.text("Lock off")).click()
-        expectToast("App lock on") { show(By.text("Lock on exit")).click() }
+        settings()
+        expectToast("App lock on") { show(By.text("App lock")).click() }
         show(By.text("Lock now").enabled(true))
-        show(By.text("Done").enabled(true)).click()
-        show(By.text("Lock on"))
+        closeSettings()
     }
 
     private fun start(): MainActivity {
@@ -87,11 +105,17 @@ class ReaderTest {
             night("no")
             Appearance.System.save(context)
             start()
-            show(By.desc("Appearance, System default, Light")).click()
+            settings()
+            show(By.text("System default (light)"))
+            assertFalse(device.hasObject(By.text("App lock")))
+            assertFalse(device.hasObject(By.text("Mail alerts")))
+            assertFalse(device.hasObject(By.text("Sign out")))
+            show(By.text("Appearance")).click()
             show(By.text("Currently Light"))
             expectToast("Appearance set to Dark") { show(By.text("Dark")).click() }
-            show(By.desc("Appearance, Dark"))
+            show(By.text("Dark"))
             assertEquals(Appearance.Dark, Appearance.load(context))
+            closeSettings()
             val activity = start()
             fun assertBars(light: Boolean) {
                 inst.waitForIdleSync()
@@ -104,36 +128,36 @@ class ReaderTest {
                         android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
                 assertEquals("System bar contrast", if (light) mask else 0, flags and mask)
             }
-            show(By.desc("Appearance, Dark"))
+            settings()
+            show(By.text("Dark"))
             assertBars(false)
+            closeSettings()
             signIn()
-            show(By.desc("Appearance, Dark")).click()
+            settings()
+            show(By.text("Appearance")).click()
             show(By.text("System default")).click()
-            show(By.desc("Appearance, System default, Light"))
+            show(By.text("System default (light)"))
             assertBars(true)
             night("yes")
-            show(By.desc("Appearance, System default, Dark"))
+            show(By.text("System default (dark)"))
             assertBars(false)
-            show(By.descContains("Revised vendor quote"))
-            show(By.desc("Folders")).click()
             show(By.text("Appearance")).click()
             show(By.text("Currently Dark"))
             show(By.text("Light")).click()
-            show(By.desc("Appearance, Light"))
+            show(By.text("Light"))
             night("no")
             night("yes")
-            show(By.desc("Appearance, Light"))
+            show(By.text("Light"))
             assertBars(true)
-            show(By.text("Lock off")).click()
-            show(By.text("Sign out")).click()
-            show(By.text("Unlock"))
-            show(By.desc("Appearance, Light"))
+            signOut()
             start()
-            show(By.desc("Appearance, Light")).click()
+            settings()
+            show(By.text("Light"))
+            show(By.text("Appearance")).click()
             show(By.text("System default")).click()
-            show(By.desc("Appearance, System default, Dark"))
+            show(By.text("System default (dark)"))
             night("no")
-            show(By.desc("Appearance, System default, Light"))
+            show(By.text("System default (light)"))
             assertEquals(Appearance.System, Appearance.load(context))
         } finally {
             originalMode.save(context)
@@ -161,15 +185,20 @@ class ReaderTest {
     fun updateCheckWorksBeforeAndAfterSignIn() {
         start()
         fun checkUpdate() {
+            settings()
             show(By.textStartsWith("Check for updates")).click()
             show(By.text("Installed · v${BuildConfig.VERSION_NAME}"))
             show(By.text("This relay has no Android download yet."))
             show(By.text("Cancel")).click()
+            closeSettings()
         }
         checkUpdate()
         show(By.text("Unlock"))
         signIn()
         show(By.desc("Folders")).click()
+        show(By.text("PRIVATE FOLDERS"))
+        assertFalse(device.hasObject(By.text("Appearance")))
+        assertFalse(device.hasObject(By.text("Check for updates")))
         checkUpdate()
         show(By.text("PRIVATE FOLDERS"))
     }
@@ -178,6 +207,7 @@ class ReaderTest {
     fun backRestoresScrolledInbox() {
         start()
         signIn()
+        device.waitForIdle()
         val w = device.displayWidth
         val h = device.displayHeight
         device.swipe(w / 2, h * 3 / 4, w / 2, h / 4, 35)
@@ -232,7 +262,7 @@ class ReaderTest {
         show(By.descContains("Travel receipt"))
         show(By.text("0 unread · 1 read"))
         enableLock()
-        show(By.text("Lock on")).click()
+        settings()
         show(By.text("Lock now")).click()
         show(By.text("Unlock"))
         assertFalse(device.hasObject(By.descContains("Travel receipt")))
@@ -267,10 +297,13 @@ class ReaderTest {
     fun rememberOnlyOnThisPhone() {
         start()
         signIn()
-        show(By.text("Lock off"))
         assertTrue(PhoneKey.remembered(context))
         assertFalse(PhoneKey.lockEnabled(context))
         show(By.descContains("Revised vendor quote")).click()
+        show(By.text("SUMMARY"))
+        settings()
+        assertFalse(device.hasObject(By.text("SUMMARY")))
+        device.pressBack()
         show(By.text("SUMMARY"))
         device.pressHome()
         device.wait(Until.gone(By.text("SUMMARY")), 5000)
@@ -283,10 +316,9 @@ class ReaderTest {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         )
         show(By.descContains("Revised vendor quote"))
-        show(By.text("Lock off")).click()
+        settings()
         assertFalse(device.hasObject(By.text("Lock now")))
-        show(By.text("Sign out")).click()
-        show(By.text("Unlock"))
+        signOut()
         assertFalse(PhoneKey.remembered(context))
         start()
     }
@@ -304,7 +336,7 @@ class ReaderTest {
         enableLock()
         assertTrue(PhoneKey.remembered(context))
         device.pressHome()
-        device.wait(Until.gone(By.text("Lock on")), 5000)
+        device.wait(Until.gone(By.desc("Settings")), 5000)
         context.startActivity(
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
@@ -313,20 +345,18 @@ class ReaderTest {
         assertFalse(device.hasObject(By.descContains("Revised vendor quote")))
         show(By.text("Use fingerprint or face")).click()
         assertTrue(device.wait(Until.hasObject(By.descContains("Revised vendor quote")), 45000))
-        show(By.text("Lock on")).click()
-        show(By.text("Lock on exit")).click()
-        assertTrue(device.wait(Until.hasObject(By.text("Done").enabled(true)), 45000))
-        show(By.text("Done")).click()
-        show(By.text("Lock off"))
+        settings()
+        show(By.text("App lock")).click()
+        assertTrue(device.wait(Until.gone(By.text("Lock now")), 45000))
+        closeSettings()
         assertFalse(PhoneKey.lockEnabled(context))
         inst.startActivitySync(
             Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         )
         show(By.descContains("Revised vendor quote"))
-        show(By.text("Lock off")).click()
-        show(By.text("Sign out")).click()
-        show(By.text("Unlock"))
+        settings()
+        signOut()
     }
 
     @Test
@@ -344,9 +374,9 @@ class ReaderTest {
             signIn()
             val quote = By.descContains("Revised vendor quote")
             val before = show(quote).visibleCenter.y
-            show(By.desc("Mail alerts off")).click()
-            expectToast("Mail alerts on") { show(By.text("Enable alerts")).click() }
-            show(By.desc("Mail alerts on"))
+            settings()
+            expectToast("Mail alerts on") { show(By.text("Mail alerts")).click() }
+            closeSettings()
             device.waitForIdle()
             assertEquals(
                 "Enabling alerts must not move the inbox",
@@ -386,9 +416,9 @@ class ReaderTest {
                 Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
             show(By.descContains("Revised vendor quote"))
-            show(By.desc("Mail alerts on")).click()
-            expectToast("Mail alerts off") { show(By.text("Turn off")).click() }
-            show(By.desc("Mail alerts off"))
+            settings()
+            expectToast("Mail alerts off") { show(By.text("Mail alerts")).click() }
+            closeSettings()
             assertNull(jobs.getPendingJob(MailAlerts.JOB))
             assertFalse(MailAlerts.enabled(context))
         } finally {

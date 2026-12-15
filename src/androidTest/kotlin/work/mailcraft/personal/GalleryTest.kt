@@ -147,10 +147,18 @@ class GalleryTest {
                 check(
                     activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE == 0
                 )
-                activity.setContent { ReaderTheme(mode) { ReaderViews(model) { _, _ -> } } }
+                activity.setContent {
+                    ReaderTheme(mode) {
+                        if (tag.startsWith("settings"))
+                            SettingsScreen(signedIn = true, alerts = true, onBack = {}, action = {})
+                        else ReaderViews(model) { _, _ -> }
+                    }
+                }
             }
             val ready =
                 when (tag) {
+                    "settings",
+                    "settings-dark" -> androidx.test.uiautomator.By.text("Mail alerts")
                     "folders",
                     "folders-dark" -> androidx.test.uiautomator.By.text("3 unread · 39 read")
                     "detail" -> androidx.test.uiautomator.By.text("SUMMARY")
@@ -184,6 +192,8 @@ class GalleryTest {
                             ReaderFolder("Travel", FolderCounts(0, 0)),
                         ),
                 )
+            render("settings", ReaderState())
+            render("settings-dark", ReaderState(), Appearance.Dark)
             render("folders", folders)
             render("folders-dark", folders, Appearance.Dark)
             render("inbox", ReaderState(rows = rows))

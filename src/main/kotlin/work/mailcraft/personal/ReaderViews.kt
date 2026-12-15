@@ -7,7 +7,6 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,8 +23,6 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -40,7 +37,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -61,17 +57,6 @@ internal fun Appearance.glyph() =
         Appearance.Light -> LineGlyph.Sun
         Appearance.Dark -> LineGlyph.Moon
     }
-
-@Composable
-internal fun AppearanceButton(onClick: () -> Unit) {
-    val mode = LocalAppearance.current
-    AccessibleIconAction(
-        glyph = mode.glyph(),
-        contentDescription = mode.description(),
-        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        onClick = onClick,
-    )
-}
 
 @Composable
 fun ReaderViews(state: ReaderState, action: (String, String) -> Unit) {
@@ -274,21 +259,6 @@ private fun ReaderTopBar(
                     )
                 }
 
-                AccessibleIconAction(
-                    glyph = LineGlyph.Bell,
-                    contentDescription = if (state.alerts) "Mail alerts on" else "Mail alerts off",
-                    tint = if (state.alerts) palette.accent else palette.inkMuted,
-                    onClick = { action("alerts", "") },
-                )
-
-                LockPillButton(
-                    enabled = state.lockEnabled,
-                    palette = palette,
-                    onClick = { action("lock", "") },
-                )
-
-                AppearanceButton { action("theme", "") }
-
                 if (state.screen != "detail") {
                     AccessibleIconAction(
                         glyph = LineGlyph.Refresh,
@@ -298,6 +268,7 @@ private fun ReaderTopBar(
                         onClick = { action("refresh", "") },
                     )
                 }
+                SettingsButton { action("settings", "") }
             }
 
             if (state.busy) {
@@ -314,41 +285,7 @@ private fun ReaderTopBar(
 }
 
 @Composable
-private fun LockPillButton(enabled: Boolean, palette: ReaderPalette, onClick: () -> Unit) {
-    Box(
-        modifier =
-            Modifier.sizeIn(minHeight = 48.dp)
-                .clickable(
-                    role = Role.Button,
-                    onClickLabel = "App lock settings",
-                    onClick = onClick,
-                )
-                .padding(horizontal = 2.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(
-            modifier =
-                Modifier.height(34.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(palette.bgSurface)
-                    .border(1.dp, palette.borderStrong, RoundedCornerShape(999.dp))
-                    .padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            GlyphIcon(glyph = LineGlyph.Lock, tint = palette.inkSecondary, size = 15.dp)
-            Text(
-                text = if (enabled) "Lock on" else "Lock off",
-                style = MaterialTheme.typography.labelMedium,
-                color = palette.inkSecondary,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
-@Composable
-private fun NoticeBanner(notice: String, palette: ReaderPalette) {
+internal fun NoticeBanner(notice: String, palette: ReaderPalette) {
     Row(
         modifier =
             Modifier.fillMaxWidth()

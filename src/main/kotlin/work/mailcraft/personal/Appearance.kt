@@ -30,12 +30,6 @@ internal enum class Appearance(val key: String, val label: String) {
             Dark -> true
         }
 
-    @Composable
-    fun description(): String =
-        if (this == System) {
-            "Appearance, System default, " + if (isDark()) "Dark" else "Light"
-        } else "Appearance, $label"
-
     fun save(context: Context) {
         preferences(context).edit().putString("mode", key).apply()
     }

@@ -56,65 +56,6 @@ internal fun FoldersContent(
                     )
                 }
             }
-
-            item(key = "controls_head") {
-                ListSectionTitle(title = "READER & SECURITY", palette = palette)
-            }
-
-            item(key = "ctrl_lock") {
-                PlainListRow(
-                    glyph = LineGlyph.Lock,
-                    glyphTint = palette.accent,
-                    title = "App lock",
-                    subtitle =
-                        if (state.lockEnabled) "Lock when leaving the app"
-                        else "Stay signed in on this phone",
-                    trailingText = null,
-                    showChevron = true,
-                    palette = palette,
-                    onClick = { action("lock", "") },
-                )
-            }
-
-            item(key = "ctrl_theme") {
-                PlainListRow(
-                    glyph = LocalAppearance.current.glyph(),
-                    glyphTint = palette.inkSecondary,
-                    title = "Appearance",
-                    subtitle = LocalAppearance.current.label,
-                    trailingText = null,
-                    showChevron = true,
-                    palette = palette,
-                    onClick = { action("theme", "") },
-                )
-            }
-
-            item(key = "ctrl_updates") {
-                PlainListRow(
-                    glyph = LineGlyph.Update,
-                    glyphTint = palette.inkSecondary,
-                    title = "Check for updates",
-                    subtitle = "MailCraft++ v${BuildConfig.VERSION_NAME}",
-                    trailingText = null,
-                    showChevron = true,
-                    palette = palette,
-                    onClick = { action("updates", "") },
-                )
-            }
-
-            item(key = "ctrl_refresh") {
-                PlainListRow(
-                    glyph = LineGlyph.Refresh,
-                    glyphTint = palette.inkSecondary,
-                    title = "Refresh snapshot",
-                    subtitle =
-                        if (state.busy) "Syncing now…" else "Check for committed Inbox changes",
-                    trailingText = null,
-                    showChevron = false,
-                    palette = palette,
-                    onClick = { if (!state.busy) action("refresh", "") },
-                )
-            }
         }
 }
 
