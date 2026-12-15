@@ -21,6 +21,7 @@ data class ReaderState(
     val saved: Boolean = false,
     val canPrevious: Boolean = false,
     val canNext: Boolean = false,
+    val canFile: Boolean = true,
     val busy: Boolean = false,
     val refreshing: Boolean = false,
     val notice: String = "",

@@ -53,3 +53,9 @@ The Android reader registers a P-256 public key during owner sign-in. The privat
 Use a trusted TLS endpoint. Keep request bodies, Authorization, X-Reader-Arrival and X-Reader-Token out of proxy logs. The optional extra browser sync encryption does not cover these routes. The release app uses system certificate trust, blocks cleartext and refuses redirects. Debug builds use a temporary test certificate with a fixed emulator origin.
 
 The reader allows screenshots and screen recordings. Visible messages and verification codes may appear in captures. Check the image or recording before sharing it. It excludes app data from backups. Copied codes are flagged sensitive. Clearing the clipboard after a minute is best effort and only applies to an unchanged copy. Other software may retain clipboard data.
+
+## Correct a missed category
+
+Choose **File similar** on an Inbox message. Preview up to five subjects and the total before applying. Use a phrase of three or more characters to narrow the results to a subset of the same sender. Each batch is limited to 500 messages. Thread matching needs message IDs. If the mailbox changes while reviewing a preview, reload and check the new results.
+
+Filing requires an enrolled phone on relay v0.19.0 or newer. The reader token cannot change mail by itself. Android signs the exact request with the enrolled key and requires biometric confirmation for biometric keys. The relay keeps corrections in its encrypted database. The reader cannot send, delete or edit Gmail messages. Independent background notifications have no filing access.

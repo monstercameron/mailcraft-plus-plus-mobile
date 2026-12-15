@@ -9,7 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -180,6 +180,14 @@ private fun InboxRows(
                         row = row,
                         timing = timing.getValue(row),
                         palette = palette,
+                        onFile =
+                            if (
+                                state.screen != "saved" &&
+                                    !row.excluded &&
+                                    row.folder.equals("Inbox", true)
+                            ) {
+                                { action("file", row.id) }
+                            } else null,
                         onOpen = { action("open", row.id) },
                     )
                 }
@@ -202,6 +210,14 @@ private fun InboxRows(
                         row = row,
                         timing = timing.getValue(row),
                         palette = palette,
+                        onFile =
+                            if (
+                                state.screen != "saved" &&
+                                    !row.excluded &&
+                                    row.folder.equals("Inbox", true)
+                            ) {
+                                { action("file", row.id) }
+                            } else null,
                         onOpen = { action("open", row.id) },
                     )
                 }
@@ -225,6 +241,14 @@ private fun InboxRows(
                         row = row,
                         timing = timing.getValue(row),
                         palette = palette,
+                        onFile =
+                            if (
+                                state.screen != "saved" &&
+                                    !row.excluded &&
+                                    row.folder.equals("Inbox", true)
+                            ) {
+                                { action("file", row.id) }
+                            } else null,
                         onOpen = { action("open", row.id) },
                     )
                 }
@@ -400,6 +424,7 @@ internal fun ScheduleRailMailRow(
     row: MailRow,
     timing: RailTiming,
     palette: ReaderPalette,
+    onFile: (() -> Unit)? = null,
     onOpen: () -> Unit,
 ) {
     val isUrgent = timing.urgency == DeadlineUrgency.Urgent
@@ -460,7 +485,9 @@ internal fun ScheduleRailMailRow(
                     scaleY = scale
                 }
                 .background(rowBackground)
-                .clickable(
+                .combinedClickable(
+                    onLongClick = onFile,
+                    onLongClickLabel = "File similar",
                     interactionSource = touch,
                     indication = androidx.compose.foundation.LocalIndication.current,
                     role = Role.Button,

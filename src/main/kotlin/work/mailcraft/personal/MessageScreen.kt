@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 @Composable
 internal fun DetailContent(
     detail: MailRow?,
+    canFile: Boolean = true,
     palette: ReaderPalette,
     nowSeconds: Long,
     today: CalendarDay,
@@ -180,6 +181,14 @@ internal fun DetailContent(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    if (!detail.excluded && detail.folder.equals("Inbox", true) && canFile) {
+                        androidx.compose.material3.TextButton(
+                            onClick = { action("file", detail.id) },
+                            modifier = Modifier.height(36.dp),
+                        ) {
+                            androidx.compose.material3.Text("File similar", color = palette.accent)
+                        }
+                    }
                     if (detail.folder.isNotBlank()) {
                         DetailMetaChip(
                             label = detail.folder,

@@ -380,13 +380,22 @@ class ReaderTest {
         val h = device.displayHeight
         device.swipe(w / 2, h * 3 / 4, w / 2, h / 4, 35)
         device.waitForIdle()
-        val row =
-            device.findObjects(By.descContains("Workshop notes ")).first {
-                it.visibleCenter.y in h / 3..(2 * h / 3)
-            }
-        val summary = row.contentDescription
-        val y = row.visibleCenter.y
-        row.click()
+        // Reacquire semantics nodes after the fling and any first-page refresh.
+        val summary =
+            (1..10).firstNotNullOfOrNull {
+                device.waitForIdle()
+                try {
+                    device
+                        .findObjects(By.descContains("Workshop notes "))
+                        .firstOrNull { it.visibleCenter.y in h / 3..(2 * h / 3) }
+                        ?.contentDescription
+                } catch (_: androidx.test.uiautomator.StaleObjectException) {
+                    null
+                }
+            } ?: throw AssertionError("No row near center")
+        device.waitForIdle()
+        val y = show(By.desc(summary)).visibleCenter.y
+        show(By.desc(summary)).click()
         show(By.textContains("Outline for the next session"))
         show(By.desc("Back")).click()
         show(By.desc(summary))
@@ -403,6 +412,35 @@ class ReaderTest {
         show(By.desc(summary))
         device.waitForIdle()
         assertEquals(y.toDouble(), show(By.desc(summary)).visibleCenter.y.toDouble(), 6.0)
+    }
+
+    @Test
+    fun learnedFilingPreviewApplyAndUndo() {
+        start()
+        signIn()
+        show(By.descContains("Revised vendor quote")).longClick()
+        show(By.text("Learned Filing"))
+        show(By.text("Travel"))
+        show(By.text("Preview matches")).click()
+        show(By.text("Apply to 1")).click()
+        show(By.text("Undo last batch"))
+        show(By.text("Done")).click()
+        show(By.desc("Folders")).click()
+        show(By.text("1 unread · 1 read"))
+        show(By.text("Travel")).click()
+        show(By.descContains("Revised vendor quote"))
+        show(By.desc("Back")).click()
+        show(By.text("Learned Filing")).click()
+        show(By.text("Undo last batch")).click()
+        show(By.text("Last batch undone."))
+        show(By.text("Done").enabled(true)).click()
+        show(By.text("0 unread · 1 read"))
+        show(By.desc("Inbox")).click()
+        show(By.descContains("Revised vendor quote")).click()
+        show(By.text("File similar")).click()
+        show(By.text("Cancel")).click()
+        settings()
+        signOut()
     }
 
     @Test

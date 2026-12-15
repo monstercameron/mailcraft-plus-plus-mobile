@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
     private var pending: Job? = null
     private var expiry = 0L
     private var watcher: Job? = null
+    private var filingId by mutableStateOf<String?>(null)
     private var updateDialog by mutableStateOf(false)
     private var appearanceDialog by mutableStateOf(false)
     private var settingsOpen by mutableStateOf(false)
@@ -205,7 +206,13 @@ class MainActivity : ComponentActivity() {
                             }
                         } else {
                             BackHandler(enabled = !covered) { action("back", "") }
-                            ReaderViews(ui.copy(lockEnabled = lockEnabled), ::action)
+                            ReaderViews(
+                                ui.copy(
+                                    lockEnabled = lockEnabled,
+                                    canFile = ui.screen != "detail" || previous != "saved",
+                                ),
+                                ::action,
+                            )
                         }
                     }
                     BackHandler(enabled = covered) { settingsOpen = false }
@@ -267,6 +274,35 @@ class MainActivity : ComponentActivity() {
                             TextButton(onClick = { confirmRemove = false }) { Text("Cancel") }
                         },
                     )
+                filingId?.let { id ->
+                    val key = phone
+                    if (key != null && session.isNotBlank() && !checking) {
+                        FilingDialog(
+                            id,
+                            session,
+                            key,
+                            this@MainActivity,
+                            dismiss = { changed ->
+                                filingId = null
+                                if (changed) {
+                                    val screen = if (ui.screen == "detail") previous else ui.screen
+                                    snapshot = ""
+                                    load(
+                                        screen,
+                                        ui.query,
+                                        ui.folder,
+                                        unreadOnly = ui.folderUnreadOnly,
+                                        force = true,
+                                    )
+                                }
+                            },
+                            expired = {
+                                filingId = null
+                                reopen()
+                            },
+                        )
+                    }
+                }
                 if (updateDialog) UpdateDialog { updateDialog = false }
                 if (appearanceDialog) {
                     AppearancePicker(
@@ -312,6 +348,7 @@ class MainActivity : ComponentActivity() {
                     if (ui.notice == "Connection interrupted. Retrying…") ui = ui.copy(notice = "")
                     if (
                         updated != null &&
+                            filingId == null &&
                             !ui.busy &&
                             !settingsOpen &&
                             ui.screen != "detail" &&
@@ -380,6 +417,7 @@ class MainActivity : ComponentActivity() {
     private fun hide(signOut: Boolean = false, notice: String = "") {
         dismissAnnouncement()
         watcher?.cancel()
+        filingId = null
         authentication?.cancel()
         appearanceDialog = false
         settingsOpen = false
@@ -916,6 +954,13 @@ class MainActivity : ComponentActivity() {
             return
         }
         when (kind) {
+            "file" ->
+                if (
+                    !ui.busy &&
+                        ui.screen != "saved" &&
+                        (ui.screen != "detail" || previous != "saved")
+                )
+                    filingId = value
             "settings" -> settingsOpen = true
             "alerts" -> toggleAlerts()
             "lock" -> changeLock(!lockEnabled)

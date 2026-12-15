@@ -113,6 +113,7 @@ fun ReaderViews(state: ReaderState, action: (String, String) -> Unit) {
                             "detail" ->
                                 DetailContent(
                                     detail = page.detail,
+                                    canFile = page.canFile,
                                     palette = palette,
                                     nowSeconds = nowSeconds,
                                     today = today,

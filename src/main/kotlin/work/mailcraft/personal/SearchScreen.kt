@@ -214,6 +214,14 @@ internal fun SearchContent(
                             row = row,
                             timing = computeRailTiming(row, today),
                             palette = palette,
+                            onFile =
+                                if (
+                                    state.screen != "saved" &&
+                                        !row.excluded &&
+                                        row.folder.equals("Inbox", true)
+                                ) {
+                                    { action("file", row.id) }
+                                } else null,
                             onOpen = { action("open", row.id) },
                         )
                     }

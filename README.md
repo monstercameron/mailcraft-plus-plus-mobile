@@ -1,6 +1,6 @@
 # MailCraft++ Mobile
 
-[![Android checks](https://github.com/monstercameron/mailcraft-plus-plus-mobile/actions/workflows/android.yml/badge.svg)](https://github.com/monstercameron/mailcraft-plus-plus-mobile/actions/workflows/android.yml) · **Android 13+** · **ARM64** · **Read-only preview**
+[![Android checks](https://github.com/monstercameron/mailcraft-plus-plus-mobile/actions/workflows/android.yml/badge.svg)](https://github.com/monstercameron/mailcraft-plus-plus-mobile/actions/workflows/android.yml) · **Android 13+** · **ARM64** · **Private filing**
 
 **Which email needs me right now?** A flight moved up an hour. A quote expires tomorrow. A sign-in code arrived two minutes ago. MailCraft++ Mobile puts those answers at the top of your inbox and lets you open the original message for context.
 
@@ -24,6 +24,12 @@ These screens come from the Compose gallery on an ARM64 emulator. The messages, 
 Pull down at the top of a mail list to check Gmail. **All Mail** combines Inbox, private folders and Archive in one newest-first list. **Unread** finds older unread Inbox messages across pages. Both views use the same mailbox as the web app.
 
 Use relay **v0.17.0** or newer for All Mail and on-demand sync. The app works with one synced Gmail account. It uses the relay's `/reader/v1` API and pins its shared Rust libraries to [MailCraft++ v0.12.1](https://github.com/monstercameron/mailcraft-plus-plus/tree/v0.12.1). The app and server can have different release numbers. Use this repository for Android changes and the [server repository](https://github.com/monstercameron/mailcraft-plus-plus/tree/main/relay) for API changes.
+
+### Learned Filing
+
+With relay **v0.19.0** or later, long-press an Inbox message or tap **File similar** while reading. Choose a private category or keep the message in Inbox. Preview the sender, subject phrase or conversation before confirming. You can include other Inbox matches and remember the decision for new arrivals independently. Open **Folders → Learned Filing** to undo the latest batch or forget a future match.
+
+The phone signs each change with its enrolled key. The relay shows approved changes immediately. The web editing tab applies the existing MailCraft category rule when it syncs and handles future matches with automatic filtering. Gmail stays unchanged. No Jev credits are used for the preview.
 
 ### What you can do
 

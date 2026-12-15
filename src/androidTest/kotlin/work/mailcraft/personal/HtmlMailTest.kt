@@ -6,7 +6,9 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.util.Base64
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.key
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -106,8 +108,9 @@ class HtmlMailTest {
                 activity.setContent {
                     ReaderTheme(Appearance.Light) {
                         Surface {
-                            androidx.compose.foundation.layout.Column {
+                            androidx.compose.foundation.layout.Column(Modifier.safeDrawingPadding()) {
                                 key(n) {
+                                    androidx.compose.material3.Text("Fixture message $n")
                                     MessageBody(message) { url ->
                                         assertEquals(src, url)
                                         count.incrementAndGet()
@@ -122,6 +125,7 @@ class HtmlMailTest {
             inst.waitForIdleSync()
             // Consecutive messages can have identical labels. Wait for the new
             // composition before interacting with the image controls.
+            show(By.text("Fixture message $n"))
             device.waitForIdle()
             show(By.textContains("Workshop"))
         }

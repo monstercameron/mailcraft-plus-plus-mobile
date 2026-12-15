@@ -27,6 +27,7 @@ internal object Relay {
         token: String,
         json: JSONObject,
         publicKey: String? = null,
+        signature: String? = null,
         read: (HttpsURLConnection) -> T,
     ): T {
         val origin = BuildConfig.ORIGIN
@@ -42,6 +43,7 @@ internal object Relay {
             c.setRequestProperty("X-Personal-Mail", "1")
             c.setRequestProperty("Origin", origin)
             c.setRequestProperty("User-Agent", "MailCraft Android")
+            if (signature != null) c.setRequestProperty("X-Filing-Signature", signature)
             if (publicKey != null) c.setRequestProperty("X-Reader-Key", publicKey)
             if (token.isNotEmpty()) c.setRequestProperty("Authorization", "Bearer $token")
             val data = json.toString().toByteArray()
@@ -51,13 +53,22 @@ internal object Relay {
             } finally {
                 data.fill(0)
             }
-            val expected = if (route == "page") 200 else 204
+            val expected = if (route == "page" || route == "filing") 200 else 204
             if (c.responseCode != expected) throw RelayError(c.responseCode)
             return read(c)
         } finally {
             c.disconnect()
         }
     }
+
+    fun filing(token: String, input: JSONObject, signature: String? = null): JSONObject =
+        post("filing", token, input, signature = signature) { c ->
+            c.inputStream.use { stream ->
+                val bytes = stream.readNBytes(1024 * 1024 + 1)
+                if (bytes.size > 1024 * 1024) throw RelayError(413)
+                JSONObject(String(bytes, Charsets.UTF_8))
+            }
+        }
 
     fun login(password: String, code: String): String =
         post("login", "", JSONObject().put("password", password).put("code", code)) {

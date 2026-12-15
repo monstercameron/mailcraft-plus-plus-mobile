@@ -51,6 +51,19 @@ internal fun FoldersContent(
                 }
             }
 
+            item(key = "learned") {
+                PlainListRow(
+                    LineGlyph.Folder,
+                    palette.accent,
+                    "Learned Filing",
+                    "Manage matches or undo the last batch",
+                    null,
+                    true,
+                    palette,
+                ) {
+                    action("file", "")
+                }
+            }
             item(key = "saved_device") {
                 PlainListRow(
                     LineGlyph.Folder,
@@ -185,6 +198,14 @@ internal fun FolderMessagesContent(
                             row = row,
                             timing = computeRailTiming(row, today),
                             palette = palette,
+                            onFile =
+                                if (
+                                    state.screen != "saved" &&
+                                        !row.excluded &&
+                                        row.folder.equals("Inbox", true)
+                                ) {
+                                    { action("file", row.id) }
+                                } else null,
                             onOpen = { action("open", row.id) },
                         )
                     }
