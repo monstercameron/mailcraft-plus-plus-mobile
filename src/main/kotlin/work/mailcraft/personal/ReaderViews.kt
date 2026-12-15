@@ -23,11 +23,15 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.pullToRefresh
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
@@ -58,6 +62,7 @@ internal fun Appearance.glyph() =
         Appearance.Dark -> LineGlyph.Moon
     }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReaderViews(state: ReaderState, action: (String, String) -> Unit) {
     val palette = paletteFor(LocalAppearance.current.isDark())
@@ -91,53 +96,73 @@ fun ReaderViews(state: ReaderState, action: (String, String) -> Unit) {
             }
 
             CompositionLocalProvider(LocalListPositions provides positions) {
-                ReaderPages(state, action, Modifier.weight(1f).fillMaxWidth()) { page, dispatch ->
-                    when (page.screen) {
-                        "detail" ->
-                            DetailContent(
-                                detail = page.detail,
-                                palette = palette,
-                                nowSeconds = nowSeconds,
-                                today = today,
-                                action = dispatch,
-                            )
-                        "codes" ->
-                            CodesContent(
-                                state = page,
-                                palette = palette,
-                                nowSeconds = nowSeconds,
-                                action = dispatch,
-                            )
-                        "search" ->
-                            SearchContent(
-                                state = page,
-                                palette = palette,
-                                nowSeconds = nowSeconds,
-                                today = today,
-                                action = dispatch,
-                            )
-                        "folders" ->
-                            FoldersContent(state = page, palette = palette, action = dispatch)
-                        "folder" ->
-                            FolderMessagesContent(
-                                state = page,
-                                palette = palette,
-                                nowSeconds = nowSeconds,
-                                today = today,
-                                action = dispatch,
-                            )
-                        else ->
-                            InboxListContent(
-                                state = page,
-                                palette = palette,
-                                nowSeconds = nowSeconds,
-                                today = today,
-                                action = dispatch,
-                            )
+                val pull = rememberPullToRefreshState()
+                val refreshing = state.busy && state.refreshing
+                Box(
+                    Modifier.weight(1f)
+                        .fillMaxWidth()
+                        .pullToRefresh(
+                            isRefreshing = refreshing,
+                            state = pull,
+                            enabled = !isDetail && !state.busy,
+                            onRefresh = { if (!state.busy && !isDetail) action("refresh", "") },
+                        )
+                ) {
+                    ReaderPages(state, action, Modifier.fillMaxSize()) { page, dispatch ->
+                        when (page.screen) {
+                            "detail" ->
+                                DetailContent(
+                                    detail = page.detail,
+                                    palette = palette,
+                                    nowSeconds = nowSeconds,
+                                    today = today,
+                                    action = dispatch,
+                                )
+                            "codes" ->
+                                CodesContent(
+                                    state = page,
+                                    palette = palette,
+                                    nowSeconds = nowSeconds,
+                                    action = dispatch,
+                                )
+                            "search" ->
+                                SearchContent(
+                                    state = page,
+                                    palette = palette,
+                                    nowSeconds = nowSeconds,
+                                    today = today,
+                                    action = dispatch,
+                                )
+                            "folders" ->
+                                FoldersContent(state = page, palette = palette, action = dispatch)
+                            "folder" ->
+                                FolderMessagesContent(
+                                    state = page,
+                                    palette = palette,
+                                    nowSeconds = nowSeconds,
+                                    today = today,
+                                    action = dispatch,
+                                )
+                            else ->
+                                InboxListContent(
+                                    state = page,
+                                    palette = palette,
+                                    nowSeconds = nowSeconds,
+                                    today = today,
+                                    action = dispatch,
+                                )
+                        }
                     }
+                    if (!isDetail)
+                        PullToRefreshDefaults.Indicator(
+                            state = pull,
+                            isRefreshing = refreshing,
+                            modifier = Modifier.align(Alignment.TopCenter),
+                            color = palette.accent,
+                            containerColor = palette.bgSurface,
+                        )
                 }
             }
-
             AnimatedVisibility(
                 visible = !isDetail,
                 enter =
@@ -171,19 +196,20 @@ private fun ReaderTopBar(
             "codes" -> "Verification Codes"
             "search" -> "Search"
             "folders" -> "Folders"
+            "all" -> "All Mail"
             "unread" -> "MailCraft++"
             "important" -> "MailCraft++"
             else -> "MailCraft++"
         }
     val subtitle =
         when {
-            state.busy -> "Updating…"
+            state.busy -> "Updatingâ€¦"
             state.screen == "detail" -> {
                 val row = state.detail
                 when {
                     row == null -> "Unavailable"
                     row.read -> "Read"
-                    else -> "Unread · Peek"
+                    else -> "Unread Â· Peek"
                 }
             }
             state.screen == "folder" ->
@@ -196,6 +222,7 @@ private fun ReaderTopBar(
             state.screen == "search" ->
                 if (state.query.isBlank()) "Mail, deadlines & codes"
                 else "${state.rows.size} results"
+            state.screen == "all" -> "Newest first"
             state.screen == "folders" -> "${state.folders.size} folders"
             state.screen == "unread" -> "${state.rows.size} unread"
             state.screen == "important" -> "${state.rows.size} important"
@@ -311,7 +338,8 @@ private fun ReaderBottomNav(
     palette: ReaderPalette,
     action: (String, String) -> Unit,
 ) {
-    val inboxSelected = screen == "inbox" || screen == "unread" || screen == "important"
+    val inboxSelected =
+        screen == "all" || screen == "inbox" || screen == "unread" || screen == "important"
     val codesSelected = screen == "codes"
     val searchSelected = screen == "search"
     val foldersSelected = screen == "folders" || screen == "folder"

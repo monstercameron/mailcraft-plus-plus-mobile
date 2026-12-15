@@ -13,12 +13,12 @@ Debug builds have a separate app ID and use only `https://localhost:18443`. With
 
 ## Exercise sign-in and the inbox
 
-Use a dedicated **ARM64 emulator** running Android 13 or later. The suite resets test preferences, interacts with the clipboard and changes the emulator's appearance. Install Go as specified by [the relay module](https://github.com/monstercameron/mailcraft-plus-plus/blob/v0.12.1/relay/go.mod). Start both terminals in the mobile project root.
+Use a dedicated **ARM64 emulator** running Android 13 or later. The suite resets test preferences, interacts with the clipboard and changes the emulator's appearance. Install Go as specified by [the relay module](https://github.com/monstercameron/mailcraft-plus-plus/blob/v0.17.0/relay/go.mod). Start both terminals in the mobile project root.
 
 **Terminal one** starts a local HTTPS server with sample mail, a temporary encrypted database and a public test certificate. The private key stays in memory. Reuse the corresponding server checkout if you have one.
 
 ```sh
-git clone --depth 1 --branch v0.12.1 https://github.com/monstercameron/mailcraft-plus-plus.git ../mailcraft-plus-plus
+git clone --depth 1 --branch v0.17.0 https://github.com/monstercameron/mailcraft-plus-plus.git ../mailcraft-plus-plus
 export MAILCRAFT_READER_QA="$PWD/src/debug/res/raw"
 cd ../mailcraft-plus-plus/relay
 go test -timeout 65m -count=1 -v -run '^TestReaderEmulator$' .

@@ -18,6 +18,7 @@ data class ReaderState(
     val query: String = "",
     val more: Boolean = false,
     val busy: Boolean = false,
+    val refreshing: Boolean = false,
     val notice: String = "",
     val folders: List<ReaderFolder> = emptyList(),
     val folder: String = "",

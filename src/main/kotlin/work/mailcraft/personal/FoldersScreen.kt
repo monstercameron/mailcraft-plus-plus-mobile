@@ -29,6 +29,20 @@ internal fun FoldersContent(
                 ListSectionTitle(title = "PRIVATE FOLDERS", palette = palette)
             }
 
+            item(key = "all_mail") {
+                PlainListRow(
+                    LineGlyph.Inbox,
+                    palette.accent,
+                    "All Mail",
+                    "Inbox and filed mail, newest first",
+                    null,
+                    true,
+                    palette,
+                ) {
+                    action("tab", "all")
+                }
+            }
+
             if (state.folders.isEmpty()) {
                 item(key = "folders_empty") {
                     EmptyListState(
@@ -77,10 +91,15 @@ internal fun FolderMessagesContent(
             if (state.rows.isEmpty()) {
                 item(key = "folder_empty") {
                     EmptyListState(
-                        title = "No messages in ${state.folder.ifBlank { "this folder" }}",
-                        subtitle = "Messages filed to this folder appear here.",
+                        title =
+                            if (state.screen == "all") "No synced mail"
+                            else "No messages in ${state.folder.ifBlank { "this folder" }}",
+                        subtitle =
+                            if (state.screen == "all") "Pull down to check for mail."
+                            else "Messages filed to this folder appear here.",
                         palette = palette,
-                        actionLabel = "Back to folders",
+                        actionLabel =
+                            if (state.screen == "all") "Back to Inbox" else "Back to folders",
                         onAction = { action("back", "") },
                     )
                 }

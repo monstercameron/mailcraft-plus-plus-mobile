@@ -26,7 +26,9 @@ Open **Settings → Appearance**. **System default** follows Android as it chang
 
 ## Background mail alerts
 
-Unlock the reader, turn on **Settings → Mail alerts** and allow Android notifications. Use the same switch to turn them off. While the reader is open, the first Inbox page follows changes to the synced Gmail index. Switching apps stops the foreground timer. Background alerts follow the same privacy rules with either lock setting.
+Unlock the reader, turn on **Settings → Mail alerts** and allow Android notifications. Use the same switch to turn them off. The first page follows changes to Gmail flags, filing and saved mailbox settings. Pull down from the top of the list to check Gmail immediately. If a scan is already underway, requests share it. When browsing older pages, refresh to return to the latest results. Open messages stay in place.
+
+**All Mail** shows synced Inbox messages including those filed into private folders or Archive. Newest comes first, even when an older message has a deadline or importance mark. Junk, drafts and deleted mail are excluded. This view does not import additional Gmail folders. **Unread** covers the entire synced Inbox. Switching apps stops the foreground timer. Background alerts follow the same privacy rules with either lock setting.
 
 The Go relay checks Gmail. Android schedules a small check roughly every 15 minutes when connected and battery allows. Sleep and power management can delay delivery. Multiple arrivals produce one private notification without sender, subject, body or codes. Opening the reader loads current mail after sign-in. There is no always-on phone connection or third-party push service.
 

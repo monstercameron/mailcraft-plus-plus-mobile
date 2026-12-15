@@ -260,7 +260,6 @@ class MainActivity : ComponentActivity() {
         watcher?.cancel()
         watcher =
             lifecycleScope.launch {
-                var revision: String? = null
                 while (isActive && current == session) {
                     if (SystemClock.elapsedRealtime() >= expiry) {
                         expired()
@@ -281,16 +280,22 @@ class MainActivity : ComponentActivity() {
                         }
                     if (current != session) return@launch
                     if (ui.notice == "Connection interrupted. Retrying…") ui = ui.copy(notice = "")
-                    if (updated != null && !ui.busy) {
-                        if (
-                            revision != null &&
-                                updated != revision &&
-                                ui.screen == "inbox" &&
-                                ui.rows.size <= 30
-                        )
-                            load("inbox")
-                        revision = updated
-                    } else if (revision == null) revision = updated
+                    if (
+                        updated != null &&
+                            !ui.busy &&
+                            !settingsOpen &&
+                            ui.screen != "detail" &&
+                            snapshot.isNotEmpty() &&
+                            updated != snapshot
+                    ) {
+                        // Do not throw away the user's position in a long list.
+                        if (ui.rows.size <= 30) load(ui.screen, ui.query, ui.folder)
+                        else if (ui.notice.isBlank())
+                            ui =
+                                ui.copy(
+                                    notice = "Mail changed. Pull down to see the latest messages."
+                                )
+                    }
                     delay(10000)
                 }
             }
@@ -371,7 +376,9 @@ class MainActivity : ComponentActivity() {
             pending?.cancel()
             ui = ui.copy(busy = false)
         }
-        if (!preserve || (ui.screen == "inbox" && ui.rows.size <= 30)) load("inbox")
+        if (!preserve) load("inbox")
+        else if (ui.screen != "detail" && ui.rows.size <= 30 && !settingsOpen)
+            load(ui.screen, ui.query, ui.folder)
         watch(token)
     }
 
@@ -394,8 +401,13 @@ class MainActivity : ComponentActivity() {
                             }
                         if (valid) {
                             checking = false
-                            if (!ui.busy && ui.screen == "inbox" && ui.rows.size <= 30)
-                                load("inbox")
+                            if (
+                                !ui.busy &&
+                                    ui.screen != "detail" &&
+                                    ui.rows.size <= 30 &&
+                                    !settingsOpen
+                            )
+                                load(ui.screen, ui.query, ui.folder)
                             watch(old)
                             return@launch
                         }
@@ -489,6 +501,7 @@ class MainActivity : ComponentActivity() {
         folderName: String = "",
         id: String = "",
         more: Boolean = false,
+        manual: Boolean = false,
     ) {
         val current = session
         if (current.isEmpty()) return
@@ -503,16 +516,36 @@ class MainActivity : ComponentActivity() {
                     more ||
                     (existing.screen == screen &&
                         existing.query == term &&
-                        existing.folder == folderName) -> existing.copy(busy = true, notice = "")
+                        existing.folder == folderName) ->
+                    existing.copy(busy = true, refreshing = manual, notice = "")
                 else -> ReaderState(screen = screen, query = term, folder = folderName, busy = true)
             }
         pending =
             lifecycleScope.launch {
                 try {
                     if (screen == "search" && term.isNotEmpty() && !more) delay(320)
+                    val scan =
+                        if (manual)
+                            withContext(Dispatchers.IO) {
+                                try {
+                                    Relay.refresh(current)
+                                } catch (error: RelayError) {
+                                    if (error.status != 404) throw error
+                                    "paused"
+                                }
+                            }
+                        else null
+                    var restarted = false
                     val page =
                         withContext(Dispatchers.IO) {
-                            Relay.page(current, screen, term, folderName, id, anchor, offset)
+                            try {
+                                Relay.page(current, screen, term, folderName, id, anchor, offset)
+                            } catch (error: RelayError) {
+                                if (error.status != 409 || id.isNotEmpty()) throw error
+                                // Never append a new revision to older pages.
+                                restarted = more
+                                Relay.page(current, screen, term, folderName)
+                            }
                         }
                     if (turn != generation || current != session) return@launch
                     if (id.isNotEmpty()) {
@@ -553,9 +586,16 @@ class MainActivity : ComponentActivity() {
                         val shown =
                             if (screen == "codes") page.rows.filter { it.code.isNotBlank() }
                             else page.rows
-                        val window = if (more) (existing.rows + shown).takeLast(120) else shown
+                        val window =
+                            if (more && !restarted) (existing.rows + shown).takeLast(120) else shown
                         ui =
                             ui.copy(rows = window, folders = folders, busy = false, more = next > 0)
+                        if (restarted) announce("Mail changed. Showing the newest messages.")
+                        when (scan) {
+                            "paused" ->
+                                ui = ui.copy(notice = "Gmail sync is paused. Showing saved mail.")
+                            "pending" -> announce("Gmail is still syncing")
+                        }
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -568,11 +608,18 @@ class MainActivity : ComponentActivity() {
                         409 -> {
                             snapshot = ""
                             next = 0
-                            ui =
-                                ReaderState(
-                                    notice =
-                                        "Mailbox changed or unavailable. Refresh to load the latest mail."
-                                )
+                            if (id.isNotEmpty()) {
+                                load(existing.screen, existing.query, existing.folder)
+                                announce("Mailbox changed. List refreshed.")
+                            } else {
+                                ui =
+                                    ui.copy(
+                                        busy = false,
+                                        more = false,
+                                        notice =
+                                            "Mailbox changed or unavailable. Pull down to retry.",
+                                    )
+                            }
                         }
                         else ->
                             ui =
@@ -597,7 +644,9 @@ class MainActivity : ComponentActivity() {
             "lock" -> changeLock(!lockEnabled)
             "lockNow" -> if (lockEnabled) hide()
             "signOut" -> hide(signOut = true)
-            "refresh" -> load(ui.screen, ui.query, ui.folder)
+            "refresh" ->
+                if (!ui.busy && ui.screen != "detail")
+                    load(ui.screen, ui.query, ui.folder, manual = true)
             "more" -> if (!ui.busy && ui.more) load(ui.screen, ui.query, ui.folder, more = true)
             "tab" -> load(value)
             "query" -> if (value.length <= 120) load("search", term = value)

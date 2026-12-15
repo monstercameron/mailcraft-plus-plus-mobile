@@ -161,6 +161,7 @@ class GalleryTest {
                     "settings-dark" -> androidx.test.uiautomator.By.text("Mail alerts")
                     "folders",
                     "folders-dark" -> androidx.test.uiautomator.By.text("3 unread · 39 read")
+                    "all" -> androidx.test.uiautomator.By.text("Newest first")
                     "detail" -> androidx.test.uiautomator.By.text("SUMMARY")
                     "codes" -> androidx.test.uiautomator.By.text("Verification Codes")
                     "search" -> androidx.test.uiautomator.By.text("Harbor")
@@ -197,6 +198,11 @@ class GalleryTest {
             render("folders", folders)
             render("folders-dark", folders, Appearance.Dark)
             render("inbox", ReaderState(rows = rows))
+            render(
+                "all",
+                ReaderState(screen = "all", rows = rows.sortedByDescending { it.date }),
+                Appearance.Dark,
+            )
             render("detail", ReaderState(screen = "detail", detail = detail), Appearance.Dark)
             render(
                 "codes",

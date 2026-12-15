@@ -73,6 +73,7 @@ internal fun InboxListContent(
 ) {
     val activeFilter =
         when (state.screen) {
+            "all" -> "all"
             "unread" -> "unread"
             "important" -> "important"
             else -> "inbox"
@@ -84,7 +85,9 @@ internal fun InboxListContent(
         ReaderPages(state, action, Modifier.weight(1f).fillMaxWidth(), filters = true) {
             page,
             dispatch ->
-            InboxRows(page, palette, nowSeconds, today, dispatch)
+            if (page.screen == "all")
+                FolderMessagesContent(page, palette, nowSeconds, today, dispatch)
+            else InboxRows(page, palette, nowSeconds, today, dispatch)
         }
     }
 }
@@ -265,7 +268,7 @@ private fun FilterSegmentedStrip(
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             FilterSegmentPill(
-                label = "All",
+                label = "Inbox",
                 selected = activeFilter == "inbox",
                 palette = palette,
                 onClick = { action("tab", "inbox") },
@@ -281,6 +284,12 @@ private fun FilterSegmentedStrip(
                 selected = activeFilter == "important",
                 palette = palette,
                 onClick = { action("tab", "important") },
+            )
+            FilterSegmentPill(
+                label = "All Mail",
+                selected = activeFilter == "all",
+                palette = palette,
+                onClick = { action("tab", "all") },
             )
         }
 
@@ -320,7 +329,7 @@ private fun FilterSegmentPill(
                 .background(fill)
                 .clickable(role = Role.Tab, onClick = onClick)
                 .semantics { this.selected = selected }
-                .padding(horizontal = 13.dp, vertical = 8.dp),
+                .padding(horizontal = 9.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(

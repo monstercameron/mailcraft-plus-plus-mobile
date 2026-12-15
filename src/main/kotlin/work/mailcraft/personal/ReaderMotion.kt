@@ -49,6 +49,7 @@ internal data class PageKey(val name: String, val identity: String = "") {
             when (name) {
                 "unread" -> 1
                 "important" -> 2
+                "all" -> 3
                 else -> tabIndex(name)
             }
 }
@@ -58,7 +59,8 @@ internal fun ReaderState.pageKey(filters: Boolean = false) =
         "detail" -> PageKey(screen, detail?.id.orEmpty())
         "folder" -> PageKey(screen, folder)
         "important",
-        "unread" -> PageKey(if (filters) screen else "inbox")
+        "unread",
+        "all" -> PageKey(if (filters) screen else "inbox")
         else -> PageKey(screen)
     }
 

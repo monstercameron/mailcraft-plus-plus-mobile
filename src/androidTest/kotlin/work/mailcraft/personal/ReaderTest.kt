@@ -204,6 +204,31 @@ class ReaderTest {
     }
 
     @Test
+    fun pullRefreshPreservesUnreadAndAllMailIncludesFiledMessages() {
+        start()
+        signIn()
+        show(By.text("Unread")).click()
+        show(By.text("3 unread"))
+        device.waitForIdle()
+        val x = device.displayWidth / 2
+        val h = device.displayHeight
+        device.swipe(x, h / 3, x, h * 4 / 5, 40)
+        // The synthetic relay has no live IMAP worker. Its explicit refresh
+        // response proves the gesture reached Go and the cache stayed usable.
+        show(By.textContains("Gmail sync is paused"))
+        show(By.text("3 unread"))
+        show(By.desc("Folders")).click()
+        show(By.text("All Mail")).click()
+        show(By.text("Newest first"))
+        show(By.descContains("Travel receipt"))
+        assertFalse(device.hasObject(By.text("URGENT DEADLINES")))
+        show(By.descContains("Travel receipt")).click()
+        show(By.textContains("Flight confirmation"))
+        show(By.desc("Back")).click()
+        show(By.text("Newest first"))
+    }
+
+    @Test
     fun backRestoresScrolledInbox() {
         start()
         signIn()
@@ -231,7 +256,7 @@ class ReaderTest {
         )
         show(By.text("Unread")).click()
         show(By.text("3 unread"))
-        show(By.text("All")).click()
+        device.findObjects(By.text("Inbox")).minBy { it.visibleCenter.y }.click()
         show(By.desc(summary))
         device.waitForIdle()
         assertEquals(y.toDouble(), show(By.desc(summary)).visibleCenter.y.toDouble(), 6.0)
@@ -440,6 +465,10 @@ class ReaderTest {
         val token = Relay.login(fixture, "")
         try {
             val first = Relay.page(token, "inbox")
+            assertEquals(first.snapshot, Relay.status(token))
+            val all = Relay.page(token, "all")
+            assertTrue(all.rows.any { it.folder == "Travel" })
+            assertTrue(all.rows.zipWithNext().all { (a, b) -> a.date >= b.date })
             assertEquals(30, first.rows.size)
             assertEquals(30, first.next)
             assertTrue(first.rows.first().important && first.rows.first().due.isNotEmpty())

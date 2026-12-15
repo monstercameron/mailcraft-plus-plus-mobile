@@ -92,7 +92,10 @@ internal object Relay {
     fun logout(token: String) = post("logout", token, JSONObject()) { Unit }
 
     fun status(token: String) =
-        post("status", token, JSONObject()) { it.getHeaderField("X-Reader-Inbox") }
+        post("status", token, JSONObject()) { it.getHeaderField("X-Reader-Snapshot") }
+
+    fun refresh(token: String) =
+        post("refresh", token, JSONObject()) { it.getHeaderField("X-Reader-Refresh") }
 
     private fun HttpsURLConnection.field(name: String) =
         getHeaderField(name)?.takeIf { it.matches(Regex("[a-f0-9]{64}")) } ?: throw RelayError(502)

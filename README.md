@@ -10,7 +10,7 @@
 |:--:|:--:|:--:|:--:|
 | [![Inbox with two urgent deadlines](docs/personal-mail/android-inbox.png)](docs/personal-mail/android-inbox.png) | [![Quote with a deadline and saved summary](docs/personal-mail/android-detail.png)](docs/personal-mail/android-detail.png) | [![Bank and bookstore results for Harbor](docs/personal-mail/android-search.png)](docs/personal-mail/android-search.png) | [![Recent verification codes with copy buttons](docs/personal-mail/android-codes.png)](docs/personal-mail/android-codes.png) |
 
-[Private folders](docs/personal-mail/android-folders.png) · [Settings in light mode](docs/personal-mail/android-settings.png) · [Settings in dark mode](docs/personal-mail/android-settings-dark.png)
+[All Mail](docs/personal-mail/android-all.png) · [Private folders](docs/personal-mail/android-folders.png) · [Settings in light mode](docs/personal-mail/android-settings.png) · [Settings in dark mode](docs/personal-mail/android-settings-dark.png)
 
 These screens come from the Compose gallery on an ARM64 emulator. The messages, addresses and verification codes are fictional.
 
@@ -21,7 +21,9 @@ These screens come from the Compose gallery on an ARM64 emulator. The messages, 
 | [MailCraft++ web app and Go relay](https://github.com/monstercameron/mailcraft-plus-plus) | Connects to Gmail, serves the reader API and stores the synced mailbox. Use the web app to manage categories, AI filtering, summaries and reminders. |
 | **MailCraft++ Mobile** | Reads that mailbox over HTTPS. Kotlin and Compose draw the interface. Rust parses MIME and HTML and finds verification codes on the phone. |
 
-The app works with one synced Gmail account. It uses the relay's `/reader/v1` API and pins its shared Rust libraries to [MailCraft++ v0.12.1](https://github.com/monstercameron/mailcraft-plus-plus/tree/v0.12.1). The app and server can have different release numbers. Use this repository for Android changes and the [server repository](https://github.com/monstercameron/mailcraft-plus-plus/tree/main/relay) for API changes.
+Pull down at the top of a mail list to check Gmail, or tap Refresh. **All Mail** combines Inbox, private folders and Archive in one newest-first list. **Unread** finds older unread Inbox messages across pages. Both views use the same mailbox as the web app.
+
+Use relay **v0.17.0** or newer for All Mail and on-demand sync. The app works with one synced Gmail account. It uses the relay's `/reader/v1` API and pins its shared Rust libraries to [MailCraft++ v0.12.1](https://github.com/monstercameron/mailcraft-plus-plus/tree/v0.12.1). The app and server can have different release numbers. Use this repository for Android changes and the [server repository](https://github.com/monstercameron/mailcraft-plus-plus/tree/main/relay) for API changes.
 
 ### What you can do
 
