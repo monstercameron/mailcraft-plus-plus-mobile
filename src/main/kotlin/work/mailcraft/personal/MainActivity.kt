@@ -54,7 +54,11 @@ class MainActivity : ComponentActivity() {
     private var session by mutableStateOf("")
     private var ui by mutableStateOf(ReaderState())
     private var snapshot = ""
-    private var next = 0
+    private val vault by lazy { DeviceMail.get(applicationContext) }
+    private var confirmRemove by mutableStateOf(false)
+    private var restoreMessage: String? = null
+    private var resumeRoute: ByteArray? = null
+    private var currentRoute: ByteArray? = null
     private var previous = "inbox"
     private var generation = 0L
     private var lockedEpoch by mutableStateOf(0)
@@ -152,6 +156,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        resumeRoute = savedInstanceState?.getByteArray("resumeRoute")
+        restoreMessage = savedInstanceState?.getString("resumeMessage")
+        setRecentsScreenshotEnabled(!PhoneKey.lockEnabled(this))
         window.decorView.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         window.decorView.importantForContentCapture =
             View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
@@ -237,6 +244,29 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+                if (confirmRemove && !checking && session.isNotEmpty())
+                    AlertDialog(
+                        onDismissRequest = { confirmRemove = false },
+                        title = { Text("Remove saved copy?") },
+                        text = {
+                            Text(
+                                "The copy on this device will be removed. Your mailbox stays unchanged."
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    confirmRemove = false
+                                    saveMessage(false)
+                                }
+                            ) {
+                                Text("Remove copy")
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { confirmRemove = false }) { Text("Cancel") }
+                        },
+                    )
                 if (updateDialog) UpdateDialog { updateDialog = false }
                 if (appearanceDialog) {
                     AppearancePicker(
@@ -285,11 +315,12 @@ class MainActivity : ComponentActivity() {
                             !ui.busy &&
                             !settingsOpen &&
                             ui.screen != "detail" &&
+                            ui.screen != "saved" &&
                             snapshot.isNotEmpty() &&
                             updated != snapshot
                     ) {
                         // Do not throw away the user's position in a long list.
-                        if (ui.rows.size <= 30) load(ui.screen, ui.query, ui.folder)
+                        if (ui.offset == 0) load(ui.screen, ui.query, ui.folder, force = true)
                         else if (ui.notice.isBlank())
                             ui =
                                 ui.copy(
@@ -316,21 +347,32 @@ class MainActivity : ComponentActivity() {
         lockEnabled = PhoneKey.lockEnabled(this)
         canResume = PhoneKey.remembered(this)
         when {
+            session.isNotEmpty() && !lockEnabled && SystemClock.elapsedRealtime() < expiry -> {
+                checking = false
+                watch(session)
+            }
             session.isNotEmpty() || canResume -> reopen()
             else -> checking = false
         }
     }
 
-    // Suspend the foreground timer for both modes. A disabled app lock keeps
-    // the current view but does not reveal it until the relay validates access.
+    // Only opaque identifiers enter the Android task bundle. Restore message
+    // content through the authenticated reader after process recreation.
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (!lockEnabled && session.isNotEmpty() && currentRoute != null) {
+            outState.putByteArray("resumeRoute", currentRoute)
+            outState.putString("resumeMessage", ui.detail?.id)
+        }
+    }
+
+    // Keep the Compose tree and list scroll positions alive when app lock is off.
     override fun onStop() {
         entered = false
         dismissAnnouncement()
         authentication?.cancel()
         watcher?.cancel()
         changingLock = false
-        checking = true
-        appearanceDialog = false
         if (lockEnabled || session.isEmpty()) hide()
         super.onStop()
     }
@@ -349,13 +391,18 @@ class MainActivity : ComponentActivity() {
         generation++
         pending?.cancel()
         snapshot = ""
-        next = 0
+        confirmRemove = false
+        resumeRoute = null
+        currentRoute = null
+        restoreMessage = null
         lockedEpoch++
         ui = ReaderState(notice = notice)
         if (signOut) PhoneKey.forget(this)
         canResume = PhoneKey.remembered(this)
         checking = !entered
         val app = applicationContext
+        if (signOut)
+            lifecycleScope.launch(Dispatchers.IO) { runCatching { vault.clearTemporary() } }
         if (old.isNotEmpty() || signOut)
             Thread {
                     if (old.isNotEmpty())
@@ -369,6 +416,7 @@ class MainActivity : ComponentActivity() {
         session = token
         phone = key
         lockEnabled = key.locked
+        setRecentsScreenshotEnabled(!lockEnabled)
         canResume = PhoneKey.remembered(this)
         checking = false
         expiry = readerTokenDeadline(SystemClock.elapsedRealtime())
@@ -376,9 +424,36 @@ class MainActivity : ComponentActivity() {
             pending?.cancel()
             ui = ui.copy(busy = false)
         }
-        if (!preserve) load("inbox")
-        else if (ui.screen != "detail" && ui.rows.size <= 30 && !settingsOpen)
-            load(ui.screen, ui.query, ui.folder)
+        if (!preserve) {
+            val route = resumeRoute
+            resumeRoute = null
+            if (route == null) load("inbox", force = true)
+            else {
+                ui = ui.copy(busy = true)
+                pending =
+                    lifecycleScope.launch {
+                        val page =
+                            withContext(Dispatchers.IO) {
+                                runCatching { vault.restore(route) }.getOrNull()
+                            }
+                        if (session != token) return@launch
+                        if (page == null) load("inbox", force = true)
+                        else {
+                            val (source, version) = page
+                            snapshot = version
+                            load(
+                                source.screen,
+                                source.query,
+                                source.folder,
+                                unreadOnly = source.folderUnreadOnly,
+                                start = source.offset,
+                                force = true,
+                            )
+                        }
+                    }
+            }
+        } else if (ui.screen != "detail" && ui.screen != "saved" && ui.offset == 0 && !settingsOpen)
+            load(ui.screen, ui.query, ui.folder, force = true)
         watch(token)
     }
 
@@ -389,29 +464,6 @@ class MainActivity : ComponentActivity() {
         authentication =
             lifecycleScope.launch {
                 try {
-                    if (old.isNotEmpty() && SystemClock.elapsedRealtime() < expiry) {
-                        // The relay may reach its token deadline before the phone.
-                        // Try a fresh device proof before asking for credentials.
-                        val valid =
-                            try {
-                                withContext(Dispatchers.IO) { Relay.status(old) }
-                                true
-                            } catch (e: RelayError) {
-                                if (e.status != 401) throw e else false
-                            }
-                        if (valid) {
-                            checking = false
-                            if (
-                                !ui.busy &&
-                                    ui.screen != "detail" &&
-                                    ui.rows.size <= 30 &&
-                                    !settingsOpen
-                            )
-                                load(ui.screen, ui.query, ui.folder)
-                            watch(old)
-                            return@launch
-                        }
-                    }
                     val key =
                         phone
                             ?: withContext(Dispatchers.IO) { PhoneKey.restore(applicationContext) }
@@ -422,6 +474,18 @@ class MainActivity : ComponentActivity() {
                     throw e
                 } catch (e: Exception) {
                     val refused = (e as? RelayError)?.status in listOf(401, 403)
+                    if (
+                        !refused &&
+                            old.isNotEmpty() &&
+                            !lockEnabled &&
+                            SystemClock.elapsedRealtime() < expiry
+                    ) {
+                        checking = false
+                        ui =
+                            ui.copy(busy = false, notice = "Connection interrupted. Retrying\u2026")
+                        watch(old)
+                        return@launch
+                    }
                     if (refused) PhoneKey.forget(this@MainActivity)
                     val message =
                         when {
@@ -492,184 +556,355 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun expired() {
-        if (!lockEnabled && phone != null) reopen() else hide()
+        if (!lockEnabled && phone != null && entered) reopen() else if (lockEnabled) hide()
     }
 
     private fun load(
         screen: String,
         term: String = "",
         folderName: String = "",
-        id: String = "",
-        more: Boolean = false,
         manual: Boolean = false,
         unreadOnly: Boolean =
             screen == "folder" &&
                 ui.screen == "folder" &&
                 ui.folder == folderName &&
                 ui.folderUnreadOnly,
+        start: Int = 0,
+        force: Boolean = false,
+        edge: Int = 0,
     ) {
         val current = session
-        if (current.isEmpty()) return
+        if (current.isEmpty() || start < 0) return
         val turn = ++generation
         pending?.cancel()
-        val anchor = if (more || id.isNotEmpty()) snapshot else ""
-        val offset = if (more) next else 0
-        val existing = ui
+        val old = ui
+        val anchor =
+            if (start != 0 || edge != 0 || (screen == old.screen && start != old.offset && !manual))
+                snapshot
+            else ""
+        val same =
+            old.screen == screen &&
+                old.query == term &&
+                old.folder == folderName &&
+                old.folderUnreadOnly == unreadOnly
+        val base =
+            ReaderState(
+                screen = screen,
+                query = term,
+                folder = folderName,
+                folderUnreadOnly = unreadOnly,
+                offset = start,
+                alerts = old.alerts,
+            )
         ui =
-            when {
-                id.isNotEmpty() ||
-                    more ||
-                    (existing.screen == screen &&
-                        existing.query == term &&
-                        existing.folder == folderName &&
-                        existing.folderUnreadOnly == unreadOnly) ->
-                    existing.copy(busy = true, refreshing = manual, notice = "")
-                else ->
-                    ReaderState(
-                        screen = screen,
-                        query = term,
-                        folder = folderName,
-                        folderUnreadOnly = unreadOnly,
-                        busy = true,
-                    )
-            }
+            (if (same || edge != 0) old else base).copy(
+                busy = true,
+                refreshing = manual,
+                notice = "",
+            )
+        val toRestore = restoreMessage
+        restoreMessage = null
+        val revision = snapshot
         pending =
             lifecycleScope.launch {
                 try {
-                    if (screen == "search" && term.isNotEmpty() && !more) delay(320)
-                    val scan =
-                        if (manual)
-                            withContext(Dispatchers.IO) {
-                                try {
-                                    Relay.refresh(current)
-                                } catch (error: RelayError) {
-                                    if (error.status != 404) throw error
-                                    "paused"
-                                }
-                            }
-                        else null
-                    var restarted = false
+                    if (screen == "search" && term.isNotEmpty() && start == 0 && !manual) delay(320)
+                    var notice = ""
+                    var scan: String? = null
                     val page =
                         withContext(Dispatchers.IO) {
+                            if (screen == "saved") return@withContext vault.savedPage(start)
+                            val name = DeviceMail.listKey(screen, folderName, unreadOnly, start)
+                            // Keep searches and the time-sensitive codes feed out of the list
+                            // cache.
+                            val cacheable = screen != "search" && screen != "codes"
+                            val cached =
+                                if (cacheable) runCatching { vault.list(name) }.getOrNull()
+                                else null
+                            if (
+                                !manual &&
+                                    !force &&
+                                    cached != null &&
+                                    cached.snapshot == revision &&
+                                    revision.isNotEmpty()
+                            )
+                                return@withContext cached
                             try {
-                                Relay.page(
-                                    current,
-                                    screen,
-                                    term,
-                                    folderName,
-                                    id,
-                                    anchor,
-                                    offset,
-                                    unreadOnly,
+                                if (manual)
+                                    scan =
+                                        try {
+                                            Relay.refresh(current)
+                                        } catch (e: RelayError) {
+                                            if (e.status != 404) throw e
+                                            "paused"
+                                        }
+                                val result =
+                                    Relay.page(
+                                        current,
+                                        screen,
+                                        term,
+                                        folderName,
+                                        snapshot = anchor,
+                                        offset = start,
+                                        unreadOnly = unreadOnly,
+                                    )
+                                ensureActive()
+                                if (cacheable) runCatching { vault.putList(name, result) }
+                                result
+                            } catch (e: java.io.IOException) {
+                                if (e is RelayError && e.status !in listOf(502, 503, 504)) throw e
+                                if (
+                                    cached == null ||
+                                        (anchor.isNotEmpty() && cached.snapshot != anchor)
                                 )
-                            } catch (error: RelayError) {
-                                if (error.status != 409 || id.isNotEmpty()) throw error
-                                // Never append a new revision to older pages.
-                                restarted = more
-                                Relay.page(
-                                    current,
+                                    throw e
+                                notice = "Offline. Showing cached mail."
+                                cached
+                            }
+                        }
+                    if (turn != generation || current != session) return@launch
+                    if (screen == "saved" && start > 0 && page.rows.isEmpty()) {
+                        load("saved", start = (start - DeviceMail.PAGE).coerceAtLeast(0))
+                        return@launch
+                    }
+                    val folders =
+                        if (
+                            screen == "folder" &&
+                                page.snapshot == revision &&
+                                old.folders.any { it.counts != null }
+                        )
+                            old.folders
+                        else page.folders
+                    val rows =
+                        if (screen == "codes") page.rows.filter { it.code.isNotBlank() }
+                        else page.rows
+                    val ready =
+                        base.copy(
+                            rows = rows,
+                            folders = folders,
+                            more = page.next > 0,
+                            notice =
+                                if (scan == "paused") "Gmail sync is paused. Showing saved mail."
+                                else notice,
+                        )
+                    val route =
+                        withContext(Dispatchers.IO) {
+                            runCatching { vault.route(ready, page.snapshot) }.getOrNull()
+                        }
+                    if (turn != generation || current != session) return@launch
+                    if (edge != 0) {
+                        val ordered = ready.readingOrder()
+                        val target = if (edge > 0) ordered.firstOrNull() else ordered.lastOrNull()
+                        if (target != null) {
+                            displayMessage(ready, target.id, page.snapshot, current, turn)
+                            if (turn == generation && current == session) currentRoute = route
+                        } else {
+                            ui = old.copy(busy = false, notice = "No messages on that page.")
+                        }
+                        return@launch
+                    }
+                    currentRoute = route
+                    snapshot = page.snapshot
+                    ui = ready
+                    if (scan == "pending") announce("Gmail is still syncing")
+                    if (screen == "inbox" && start == 0 && MailAlerts.enabled(this@MainActivity)) {
+                        lifecycleScope.launch {
+                            runCatching {
+                                withContext(Dispatchers.IO) {
+                                    MailAlerts.checkMail(applicationContext, true)
+                                }
+                            }
+                            if (current == session)
+                                ui = ui.copy(alerts = MailAlerts.enabled(this@MainActivity))
+                        }
+                    }
+                    if (toRestore != null && rows.any { it.id == toRestore }) openMessage(toRestore)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (current != session || turn != generation) return@launch
+                    when ((e as? RelayError)?.status) {
+                        401,
+                        403 -> if (!changingLock) expired()
+                        409 -> {
+                            if (edge != 0)
+                                ui =
+                                    old.copy(
+                                        busy = false,
+                                        notice = "Mail changed. Go back and pull down to refresh.",
+                                    )
+                            else if (anchor.isNotEmpty()) {
+                                snapshot = ""
+                                load(
                                     screen,
                                     term,
                                     folderName,
                                     unreadOnly = unreadOnly,
+                                    force = true,
                                 )
-                            }
-                        }
-                    if (turn != generation || current != session) return@launch
-                    if (id.isNotEmpty()) {
-                        val detail =
-                            page.rows.singleOrNull()?.takeIf { it.id == id }
-                                ?: throw RelayError(502)
-                        previous = existing.screen
-                        ui =
-                            existing.copy(
-                                screen = "detail",
-                                detail = detail,
-                                busy = false,
-                                notice = "",
-                            )
-                    } else {
-                        if (screen == "inbox" && !more && MailAlerts.enabled(this@MainActivity)) {
-                            lifecycleScope.launch {
-                                runCatching {
-                                    withContext(Dispatchers.IO) {
-                                        MailAlerts.checkMail(applicationContext, true)
-                                    }
-                                }
-                                if (current == session)
-                                    ui = ui.copy(alerts = MailAlerts.enabled(applicationContext))
-                            }
-                        }
-                        // Reuse full counts only while viewing the same relay snapshot.
-                        val folders =
-                            if (
-                                screen == "folder" &&
-                                    page.snapshot == snapshot &&
-                                    (existing.screen == "folder" || existing.screen == "folders")
-                            )
-                                existing.folders
-                            else page.folders
-                        snapshot = page.snapshot
-                        next = page.next
-                        val shown =
-                            if (screen == "codes") page.rows.filter { it.code.isNotBlank() }
-                            else page.rows
-                        val window =
-                            if (more && !restarted) (existing.rows + shown).takeLast(120) else shown
-                        ui =
-                            ui.copy(rows = window, folders = folders, busy = false, more = next > 0)
-                        if (restarted) announce("Mail changed. Showing the newest messages.")
-                        when (scan) {
-                            "paused" ->
-                                ui = ui.copy(notice = "Gmail sync is paused. Showing saved mail.")
-                            "pending" -> announce("Gmail is still syncing")
-                        }
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    if (turn != generation || current != session) return@launch
-                    when ((e as? RelayError)?.status) {
-                        401,
-                        403 -> if (!changingLock) expired()
-                        400 ->
-                            if (unreadOnly) {
-                                ui =
-                                    ui.copy(
-                                        busy = false,
-                                        more = false,
-                                        notice = "Update the relay to use Unread in folders.",
-                                    )
+                                announce("Mail changed. Showing the newest messages.")
                             } else
                                 ui =
                                     ui.copy(
                                         busy = false,
-                                        notice = "Could not read the relay. Please refresh.",
+                                        notice = "Mailbox changed. Pull down to retry.",
                                     )
-                        404,
-                        409 -> {
-                            snapshot = ""
-                            next = 0
-                            if (id.isNotEmpty()) {
-                                load(existing.screen, existing.query, existing.folder)
-                                announce("Mailbox changed. List refreshed.")
-                            } else {
-                                ui =
-                                    ui.copy(
-                                        busy = false,
-                                        more = false,
-                                        notice =
-                                            "Mailbox changed or unavailable. Pull down to retry.",
-                                    )
-                            }
                         }
+                        400 ->
+                            ui =
+                                ui.copy(
+                                    busy = false,
+                                    notice =
+                                        if (unreadOnly) "Update the relay to use Unread in folders."
+                                        else "Could not load this page.",
+                                )
                         else ->
                             ui =
                                 ui.copy(
                                     busy = false,
-                                    notice = "Could not read the relay. Please refresh.",
+                                    notice =
+                                        if (screen == "saved") "Could not unlock saved mail."
+                                        else "Could not load mail. Pull down to retry.",
                                 )
                     }
+                }
+            }
+    }
+
+    private fun openMessage(id: String) {
+        if (ui.busy || ui.rows.none { it.id == id }) return
+        val source = if (ui.screen == "detail") ui.copy(screen = previous, detail = null) else ui
+        val turn = ++generation
+        pending?.cancel()
+        val current = session
+        val version = snapshot
+        ui = ui.copy(busy = true, notice = "")
+        pending =
+            lifecycleScope.launch {
+                try {
+                    displayMessage(source, id, version, current, turn)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (turn != generation || session != current) return@launch
+                    ui = ui.copy(busy = false)
+                    when ((e as? RelayError)?.status) {
+                        401,
+                        403 -> if (!changingLock) expired()
+                        404,
+                        409 -> {
+                            load(
+                                source.screen,
+                                source.query,
+                                source.folder,
+                                unreadOnly = source.folderUnreadOnly,
+                                force = true,
+                            )
+                            announce("Mail changed. Refreshing the list.")
+                        }
+                        else ->
+                            ui =
+                                ui.copy(
+                                    notice =
+                                        "This message is unavailable. Try again when connected."
+                                )
+                    }
+                }
+            }
+    }
+
+    private suspend fun displayMessage(
+        source: ReaderState,
+        id: String,
+        version: String,
+        current: String,
+        turn: Long,
+    ) {
+        val (detail, saved) =
+            withContext(Dispatchers.IO) {
+                if (source.screen == "saved")
+                    return@withContext checkNotNull(vault.saved(id)) to true
+                val row =
+                    runCatching { vault.message(id, version) }.getOrNull()
+                        ?: run {
+                            val result = Relay.page(current, "detail", id = id, snapshot = version)
+                            val received =
+                                result.rows.singleOrNull()?.takeIf {
+                                    it.id == id && result.snapshot == version
+                                } ?: throw RelayError(502)
+                            ensureActive()
+                            runCatching { vault.putMessage(result) }
+                            received
+                        }
+                row to runCatching { vault.contains(id) }.getOrDefault(false)
+            }
+        if (turn != generation || session != current) return
+        val ordered = source.readingOrder()
+        val index = ordered.indexOfFirst { it.id == id }
+        check(index >= 0)
+        previous = source.screen
+        snapshot = version
+        ui =
+            source.copy(
+                screen = "detail",
+                detail = detail,
+                saved = saved,
+                busy = false,
+                notice = "",
+                refreshing = false,
+                canPrevious = index > 0 || source.offset > 0,
+                canNext = index < ordered.lastIndex || source.more,
+            )
+    }
+
+    private fun step(direction: Int) {
+        val old = ui
+        if (old.busy) return
+        val detail = old.screen == "detail"
+        val source = if (detail) old.copy(screen = previous, detail = null) else old
+        if (detail) {
+            val ordered = source.readingOrder()
+            val index = ordered.indexOfFirst { it.id == old.detail?.id }
+            if (index < 0) return
+            ordered.getOrNull(index + direction)?.let {
+                openMessage(it.id)
+                return
+            }
+        }
+        if (direction > 0 && !source.more || direction < 0 && source.offset == 0) return
+        load(
+            source.screen,
+            source.query,
+            source.folder,
+            unreadOnly = source.folderUnreadOnly,
+            start = source.offset + direction * DeviceMail.PAGE,
+            edge = if (detail) direction else 0,
+        )
+    }
+
+    private fun saveMessage(save: Boolean) {
+        val row = ui.detail ?: return
+        val turn = ++generation
+        ui = ui.copy(busy = true)
+        pending =
+            lifecycleScope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        if (save) vault.save(row) else vault.remove(row.id)
+                    }
+                    if (turn != generation) return@launch
+                    ui = ui.copy(saved = save, busy = false)
+                    announce(if (save) "Saved to device" else "Saved copy removed")
+                    if (previous == "saved" && !save) load("saved", start = ui.offset)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (turn == generation)
+                        ui =
+                            ui.copy(
+                                busy = false,
+                                notice = "Could not update the saved copy. Check device storage.",
+                            )
                 }
             }
     }
@@ -689,7 +924,12 @@ class MainActivity : ComponentActivity() {
             "refresh" ->
                 if (!ui.busy && ui.screen != "detail")
                     load(ui.screen, ui.query, ui.folder, manual = true)
-            "more" -> if (!ui.busy && ui.more) load(ui.screen, ui.query, ui.folder, more = true)
+            "previous" -> step(-1)
+            "next" -> step(1)
+            "save" ->
+                if (!ui.busy && ui.detail != null) {
+                    if (ui.saved) confirmRemove = true else saveMessage(true)
+                }
             "tab" -> load(value)
             "query" -> if (value.length <= 120) load("search", term = value)
             "folder" -> load("folder", folderName = value, unreadOnly = false)
@@ -697,10 +937,22 @@ class MainActivity : ComponentActivity() {
                 if (ui.screen == "folder" && (value == "unread") != ui.folderUnreadOnly) {
                     load("folder", folderName = ui.folder, unreadOnly = value == "unread")
                 }
-            "open" -> if (!ui.busy) load("detail", id = value)
+            "open" -> openMessage(value)
             "back" ->
                 when (ui.screen) {
-                    "detail" -> ui = ui.copy(screen = previous, detail = null, notice = "")
+                    "detail" -> {
+                        generation++
+                        pending?.cancel()
+                        ui =
+                            ui.copy(
+                                screen = previous,
+                                detail = null,
+                                busy = false,
+                                notice = "",
+                                saved = false,
+                            )
+                    }
+                    "saved",
                     "folder" -> load("folders")
                     "inbox" -> moveTaskToBack(true)
                     else -> load("inbox")

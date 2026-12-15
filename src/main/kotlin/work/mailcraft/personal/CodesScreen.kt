@@ -247,9 +247,8 @@ internal fun CodesContent(
                 title = "No recent verification codes",
                 subtitle = "Codes from the last hour appear here for one-tap copy.",
                 palette = palette,
-                actionLabel =
-                    if (state.busy) null else if (state.more) "Check older messages" else "Refresh",
-                onAction = { action(if (state.more) "more" else "refresh", "") },
+                actionLabel = if (state.busy || state.more) null else "Refresh",
+                onAction = { action("refresh", "") },
             )
         } else {
             LazyColumn(
@@ -356,16 +355,6 @@ internal fun CodesContent(
                         }
                     }
                     HorizontalDivider(thickness = 1.dp, color = palette.borderHairline)
-                }
-
-                if (state.more) {
-                    item(key = "codes_load_more") {
-                        LoadMoreFooter(
-                            busy = state.busy,
-                            palette = palette,
-                            onClick = { action("more", "") },
-                        )
-                    }
                 }
             }
         }

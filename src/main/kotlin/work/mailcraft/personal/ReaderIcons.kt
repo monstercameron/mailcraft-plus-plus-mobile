@@ -59,7 +59,6 @@ internal enum class LineGlyph {
     SystemTheme,
     Sun,
     Moon,
-    Refresh,
     Update,
     Back,
     Copy,
@@ -345,24 +344,6 @@ internal fun GlyphIcon(glyph: LineGlyph, tint: Color, size: Dp) {
                     strokeWidth = s.width,
                     cap = StrokeCap.Round,
                 )
-            }
-            LineGlyph.Refresh -> {
-                drawArc(
-                    color = tint,
-                    startAngle = -140f,
-                    sweepAngle = 290f,
-                    useCenter = false,
-                    topLeft = pt(4f, 4f),
-                    size = Size(w * 16f / 24f, h * 16f / 24f),
-                    style = s,
-                )
-                val head =
-                    Path().apply {
-                        moveTo(w * 16.5f / 24f, h * 3.5f / 24f)
-                        lineTo(w * 20f / 24f, h * 7.5f / 24f)
-                        lineTo(w * 15f / 24f, h * 8f / 24f)
-                    }
-                drawPath(head, tint, style = s)
             }
             LineGlyph.Back -> {
                 drawLine(

@@ -217,16 +217,6 @@ internal fun SearchContent(
                             onOpen = { action("open", row.id) },
                         )
                     }
-
-                    if (state.more) {
-                        item(key = "search_load_more") {
-                            LoadMoreFooter(
-                                busy = state.busy,
-                                palette = palette,
-                                onClick = { action("more", "") },
-                            )
-                        }
-                    }
                 }
             }
     }

@@ -21,7 +21,7 @@ These screens come from the Compose gallery on an ARM64 emulator. The messages, 
 | [MailCraft++ web app and Go relay](https://github.com/monstercameron/mailcraft-plus-plus) | Connects to Gmail, serves the reader API and stores the synced mailbox. Use the web app to manage categories, AI filtering, summaries and reminders. |
 | **MailCraft++ Mobile** | Reads that mailbox over HTTPS. Kotlin and Compose draw the interface. Rust parses MIME and HTML and finds verification codes on the phone. |
 
-Pull down at the top of a mail list to check Gmail, or tap Refresh. **All Mail** combines Inbox, private folders and Archive in one newest-first list. **Unread** finds older unread Inbox messages across pages. Both views use the same mailbox as the web app.
+Pull down at the top of a mail list to check Gmail. **All Mail** combines Inbox, private folders and Archive in one newest-first list. **Unread** finds older unread Inbox messages across pages. Both views use the same mailbox as the web app.
 
 Use relay **v0.17.0** or newer for All Mail and on-demand sync. The app works with one synced Gmail account. It uses the relay's `/reader/v1` API and pins its shared Rust libraries to [MailCraft++ v0.12.1](https://github.com/monstercameron/mailcraft-plus-plus/tree/v0.12.1). The app and server can have different release numbers. Use this repository for Android changes and the [server repository](https://github.com/monstercameron/mailcraft-plus-plus/tree/main/relay) for API changes.
 
@@ -34,7 +34,7 @@ Use relay **v0.17.0** or newer for All Mail and on-demand sync. The app works wi
 - **Manage this phone.** The Settings gear opens appearance, mail alerts, app lock, updates and sign-out. Back returns to the same message or list.
 - **Keep alerts discreet.** Optional background checks use Android's scheduler. Notifications hide the sender, subject, body and codes. Delivery can be delayed by power management.
 
-Pages contain up to 30 messages and the app holds at most 120 loaded rows. Sending, deleting, mailbox editing, full-body search and offline mail storage are outside this preview. The phone makes no model requests.
+Use **Previous** and **Next** to page through lists of up to 30 messages or step between messages without leaving the reader. **Save to device** keeps an encrypted copy in **Folders → Saved on device** until you remove it. See [local storage and retention](docs/reader.md#local-storage). Sending, deleting messages from Gmail, mailbox editing and full-body search are outside this preview. The phone makes no model requests.
 
 ## Build the app
 

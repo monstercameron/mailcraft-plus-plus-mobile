@@ -247,7 +247,15 @@ class ReaderTest {
         show(By.desc("Back")).click()
         show(unread)
         assertFalse(device.hasObject(By.descContains("Workshop notes 7")))
-        show(By.desc("Refresh")).click()
+        assertFalse(device.hasObject(By.desc("Refresh")))
+        device.waitForIdle()
+        device.swipe(
+            device.displayWidth / 2,
+            device.displayHeight / 3,
+            device.displayWidth / 2,
+            device.displayHeight * 4 / 5,
+            40,
+        )
         show(By.textContains("Gmail sync is paused"))
         assertFalse(device.hasObject(By.descContains("Workshop notes 7")))
         show(all).click()
@@ -260,6 +268,107 @@ class ReaderTest {
         assertFalse(device.hasObject(By.descContains("Travel receipt")))
         show(By.text("Show all messages")).click()
         show(By.descContains("Travel receipt"))
+    }
+
+    @Test
+    fun readerStepsAcrossPagesAndSavesASeparateCopy() {
+        val activity = start()
+        signIn()
+        assertFalse(device.hasObject(By.desc("Refresh")))
+        show(By.text("All Mail")).click()
+        show(By.text("Newest first"))
+        show(By.text("Page 1"))
+        show(By.text("Next").enabled(true)).click()
+        show(By.text("Page 2"))
+        show(By.descContains("Workshop notes 33")).click()
+        show(By.text("Save to device"))
+        show(By.text("Previous").enabled(true)).click()
+        show(By.text("Workshop notes 32"))
+        show(By.text("Next").enabled(true)).click()
+        show(By.text("Workshop notes 33"))
+        show(By.text("Next").enabled(true)).click()
+        show(By.text("Workshop notes 34"))
+        inst.runOnMainSync { activity.recreate() }
+        device.wait(Until.gone(By.text("Workshop notes 34")), 4000)
+        show(By.text("Workshop notes 34"))
+        show(By.text("Save to device").enabled(true)).click()
+        show(By.text("Saved \u2713"))
+        show(By.desc("Back")).click()
+        show(By.text("Page 2"))
+        show(By.desc("Folders")).click()
+        show(By.text("Saved on device")).click()
+        show(By.descContains("Workshop notes 34")).click()
+        show(By.textContains("Outline for the next session"))
+        show(By.text("Saved \u2713")).click()
+        show(By.text("Remove copy")).click()
+        show(By.text("No saved messages"))
+        show(By.desc("Back")).click()
+        show(By.text("All Mail")).click()
+        show(By.text("Page 1"))
+        show(By.text("Next").enabled(true)).click()
+        show(By.descContains("Workshop notes 34"))
+        show(By.text("Previous").enabled(true)).click()
+        show(By.text("Page 1"))
+    }
+
+    @Test
+    fun encryptedCopiesOutliveCacheAndRejectTampering() {
+        val id = java.util.UUID.randomUUID().toString()
+        var time = System.currentTimeMillis()
+        val unique = "Fixture-secret-" + id
+        val m =
+            MailRow(
+                id,
+                "Demo",
+                "example@example.org",
+                unique,
+                "Short",
+                "Long body",
+                "Summary",
+                "Work",
+                123L,
+                false,
+                true,
+                "",
+                "",
+                false,
+                listOf("Work"),
+                "abc".repeat(100000),
+            )
+        val p = Page("demo", 0, emptyList(), listOf(m))
+        DeviceMail(context) { time }
+            .use { store ->
+                store.putList("demo", p)
+                store.putMessage(p)
+                store.save(m)
+                assertEquals(unique, store.list("demo")!!.rows.single().subject)
+                assertNull(store.message(id, "other"))
+                time += DeviceMail.LIST_TTL
+                assertNull(store.list("demo"))
+                assertEquals(m.rich, store.message(id, "demo")!!.rich)
+                time += DeviceMail.MAIL_TTL
+                assertNull(store.message(id, "demo"))
+                store.clearTemporary()
+            }
+        DeviceMail(context) { time }
+            .use { store ->
+                assertEquals(unique, store.saved(id)!!.subject)
+                val db = store.writableDatabase
+                assertTrue(
+                    db.rawQuery(
+                            "SELECT 1 FROM mail WHERE instr(bytes,cast(? as blob))>0",
+                            arrayOf(unique),
+                        )
+                        .use { !it.moveToFirst() }
+                )
+                db.execSQL(
+                    "UPDATE mail SET bytes=zeroblob(length(bytes)) WHERE expires=0 AND created=?",
+                    arrayOf(time - DeviceMail.MAIL_TTL - DeviceMail.LIST_TTL),
+                )
+                assertTrue(runCatching { store.saved(id) }.isFailure)
+                store.remove(id)
+                assertNull(store.saved(id))
+            }
     }
 
     @Test
@@ -354,7 +463,7 @@ class ReaderTest {
 
     @Test
     fun rememberOnlyOnThisPhone() {
-        start()
+        val task = start().taskId
         signIn()
         assertTrue(PhoneKey.remembered(context))
         assertFalse(PhoneKey.lockEnabled(context))
@@ -366,9 +475,16 @@ class ReaderTest {
         show(By.text("SUMMARY"))
         device.pressHome()
         device.wait(Until.gone(By.text("SUMMARY")), 5000)
-        context.startActivity(
-            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val recent =
+            context.getSystemService(android.app.ActivityManager::class.java)!!.appTasks.first {
+                it.taskInfo?.taskId == task
+            }
+        assertEquals(
+            0,
+            checkNotNull(recent.taskInfo).baseIntent.flags and
+                Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS,
         )
+        recent.moveToFront()
         show(By.text("SUMMARY"))
         inst.startActivitySync(
             Intent(context, MainActivity::class.java)

@@ -135,6 +135,7 @@ fun ReaderViews(state: ReaderState, action: (String, String) -> Unit) {
                                 )
                             "folders" ->
                                 FoldersContent(state = page, palette = palette, action = dispatch)
+                            "saved",
                             "folder" ->
                                 FolderMessagesContent(
                                     state = page,
@@ -163,6 +164,7 @@ fun ReaderViews(state: ReaderState, action: (String, String) -> Unit) {
                         )
                 }
             }
+            if (isDetail || state.more || state.offset > 0) ReaderPager(state, palette, action)
             AnimatedVisibility(
                 visible = !isDetail,
                 enter =
@@ -188,7 +190,7 @@ private fun ReaderTopBar(
     palette: ReaderPalette,
     action: (String, String) -> Unit,
 ) {
-    val showBack = state.screen == "detail" || state.screen == "folder"
+    val showBack = state.screen in listOf("detail", "folder", "saved")
     val title =
         when (state.screen) {
             "detail" -> state.detail?.folder?.ifBlank { "Inbox" } ?: "Message"
@@ -196,6 +198,7 @@ private fun ReaderTopBar(
             "codes" -> "Verification Codes"
             "search" -> "Search"
             "folders" -> "Folders"
+            "saved" -> "Saved on device"
             "all" -> "All Mail"
             "unread" -> "MailCraft++"
             "important" -> "MailCraft++"
@@ -203,13 +206,13 @@ private fun ReaderTopBar(
         }
     val subtitle =
         when {
-            state.busy -> "Updatingâ€¦"
+            state.busy -> "Updating…"
             state.screen == "detail" -> {
                 val row = state.detail
                 when {
                     row == null -> "Unavailable"
                     row.read -> "Read"
-                    else -> "Unread Â· Peek"
+                    else -> "Unread · Peek"
                 }
             }
             state.screen == "folder" ->
@@ -222,6 +225,7 @@ private fun ReaderTopBar(
             state.screen == "search" ->
                 if (state.query.isBlank()) "Mail, deadlines & codes"
                 else "${state.rows.size} results"
+            state.screen == "saved" -> "Encrypted on this phone"
             state.screen == "all" -> "Newest first"
             state.screen == "folders" -> "${state.folders.size} folders"
             state.screen == "unread" -> "${state.rows.size} unread"
@@ -286,15 +290,6 @@ private fun ReaderTopBar(
                     )
                 }
 
-                if (state.screen != "detail") {
-                    AccessibleIconAction(
-                        glyph = LineGlyph.Refresh,
-                        contentDescription = "Refresh",
-                        tint = if (state.busy) palette.inkMuted else palette.inkSecondary,
-                        enabled = !state.busy,
-                        onClick = { action("refresh", "") },
-                    )
-                }
                 SettingsButton { action("settings", "") }
             }
 
@@ -342,7 +337,7 @@ private fun ReaderBottomNav(
         screen == "all" || screen == "inbox" || screen == "unread" || screen == "important"
     val codesSelected = screen == "codes"
     val searchSelected = screen == "search"
-    val foldersSelected = screen == "folders" || screen == "folder"
+    val foldersSelected = screen == "folders" || screen == "folder" || screen == "saved"
 
     Surface(color = palette.bgSurface, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.navigationBarsPadding()) {
@@ -443,5 +438,50 @@ private fun BottomNavItem(
             color = contentColor,
             maxLines = 1,
         )
+    }
+}
+
+@Composable
+private fun ReaderPager(
+    state: ReaderState,
+    palette: ReaderPalette,
+    action: (String, String) -> Unit,
+) {
+    val detail = state.screen == "detail"
+    Surface(color = palette.bgSurface) {
+        Column(if (detail) Modifier.navigationBarsPadding() else Modifier) {
+            HorizontalDivider(thickness = 1.dp, color = palette.borderHairline)
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                androidx.compose.material3.TextButton(
+                    enabled = !state.busy && (if (detail) state.canPrevious else state.offset > 0),
+                    onClick = { action("previous", "") },
+                ) {
+                    Text("Previous")
+                }
+                if (detail) {
+                    androidx.compose.material3.TextButton(
+                        enabled = !state.busy && state.detail != null,
+                        onClick = { action("save", "") },
+                    ) {
+                        Text(if (state.saved) "Saved \u2713" else "Save to device")
+                    }
+                } else
+                    Text(
+                        "Page " + (1 + state.offset / DeviceMail.PAGE),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.inkSecondary,
+                    )
+                androidx.compose.material3.TextButton(
+                    enabled = !state.busy && (if (detail) state.canNext else state.more),
+                    onClick = { action("next", "") },
+                ) {
+                    Text("Next")
+                }
+            }
+        }
     }
 }

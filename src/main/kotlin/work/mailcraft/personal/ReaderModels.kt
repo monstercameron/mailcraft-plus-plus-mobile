@@ -17,6 +17,10 @@ data class ReaderState(
     val detail: MailRow? = null,
     val query: String = "",
     val more: Boolean = false,
+    val offset: Int = 0,
+    val saved: Boolean = false,
+    val canPrevious: Boolean = false,
+    val canNext: Boolean = false,
     val busy: Boolean = false,
     val refreshing: Boolean = false,
     val notice: String = "",
@@ -50,3 +54,18 @@ class Page(
     val folders: List<ReaderFolder>,
     val rows: List<MailRow>,
 )
+
+// Mirror the visual Inbox sections. The recent-code band is a shortcut,
+// not a second occurrence of a message.
+internal fun ReaderState.readingOrder(): List<MailRow> {
+    if (screen !in listOf("inbox", "unread", "important")) return rows
+    val today = currentCalendarDay(System.currentTimeMillis() / 1000L)
+    return rows.sortedBy { row ->
+        val urgency = computeRailTiming(row, today).urgency
+        when {
+            urgency == DeadlineUrgency.Urgent -> 0
+            row.important || urgency == DeadlineUrgency.Scheduled -> 1
+            else -> 2
+        }
+    }
+}

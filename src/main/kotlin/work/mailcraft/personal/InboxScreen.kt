@@ -156,7 +156,7 @@ private fun InboxRows(
                             "important" -> "No important messages"
                             else -> "Inbox is clear"
                         },
-                    subtitle = "Tap refresh to check for new mail.",
+                    subtitle = "Pull down to check for new mail.",
                     palette = palette,
                     actionLabel = if (!state.busy) "Refresh" else null,
                     onAction = { action("refresh", "") },
@@ -228,16 +228,6 @@ private fun InboxRows(
                         onOpen = { action("open", row.id) },
                     )
                 }
-            }
-        }
-
-        if (state.more) {
-            item(key = "inbox_load_more") {
-                LoadMoreFooter(
-                    busy = state.busy,
-                    palette = palette,
-                    onClick = { action("more", "") },
-                )
             }
         }
     }

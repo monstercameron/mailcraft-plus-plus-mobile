@@ -120,6 +120,9 @@ class HtmlMailTest {
                 }
             }
             inst.waitForIdleSync()
+            // Consecutive messages can have identical labels. Wait for the new
+            // composition before interacting with the image controls.
+            device.waitForIdle()
             show(By.textContains("Workshop"))
         }
         try {

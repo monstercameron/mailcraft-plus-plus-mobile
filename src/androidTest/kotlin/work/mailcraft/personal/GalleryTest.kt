@@ -237,7 +237,11 @@ class GalleryTest {
                 ReaderState(screen = "all", rows = rows.sortedByDescending { it.date }),
                 Appearance.Dark,
             )
-            render("detail", ReaderState(screen = "detail", detail = detail), Appearance.Dark)
+            render(
+                "detail",
+                ReaderState(screen = "detail", detail = detail, canNext = true, canPrevious = true),
+                Appearance.Dark,
+            )
             render(
                 "codes",
                 ReaderState(screen = "codes", rows = rows.filter { it.code.isNotBlank() }),

@@ -30,6 +30,7 @@ internal fun tabIndex(screen: String) =
     when (screen) {
         "codes" -> 1
         "search" -> 2
+        "saved",
         "folders",
         "folder" -> 3
         else -> 0
@@ -40,6 +41,7 @@ internal data class PageKey(val name: String, val identity: String = "") {
         get() =
             when (name) {
                 "detail" -> 2
+                "saved",
                 "folder" -> 1
                 else -> 0
             }
@@ -86,9 +88,10 @@ internal fun rememberReaderList(state: ReaderState): LazyListState {
             "folder" -> "${state.folderUnreadOnly}:${state.folder}"
             else -> ""
         }
+    val pageIdentity = state.offset.toString() + "/" + identity
     val list =
-        remember(slot, identity) {
-            val saved = positions.points[slot]?.takeIf { it.identity == identity }
+        remember(slot, pageIdentity) {
+            val saved = positions.points[slot]?.takeIf { it.identity == pageIdentity }
             LazyListState(saved?.index ?: 0, saved?.offset ?: 0)
         }
     DisposableEffect(list) {
@@ -97,7 +100,7 @@ internal fun rememberReaderList(state: ReaderState): LazyListState {
                 ListPositions.Point(
                     list.firstVisibleItemIndex,
                     list.firstVisibleItemScrollOffset,
-                    identity,
+                    pageIdentity,
                 )
         }
     }

@@ -51,11 +51,24 @@ internal fun FoldersContent(
                 }
             }
 
+            item(key = "saved_device") {
+                PlainListRow(
+                    LineGlyph.Folder,
+                    palette.accent,
+                    "Saved on device",
+                    "Encrypted copies kept on this phone",
+                    null,
+                    true,
+                    palette,
+                ) {
+                    action("tab", "saved")
+                }
+            }
             if (state.folders.isEmpty()) {
                 item(key = "folders_empty") {
                     EmptyListState(
                         title = "No folders available",
-                        subtitle = "Refresh to sync your private MailCraft folders.",
+                        subtitle = "Pull down to sync your private MailCraft folders.",
                         palette = palette,
                         actionLabel = if (!state.busy) "Refresh" else null,
                         onAction = { action("refresh", "") },
@@ -129,7 +142,16 @@ internal fun FolderMessagesContent(
             ) {
                 if (state.rows.isEmpty()) {
                     item(key = "folder_empty") {
-                        if (state.folderUnreadOnly) {
+                        if (state.screen == "saved") {
+                            EmptyListState(
+                                "No saved messages",
+                                "Open a message and tap Save to device to keep a copy here.",
+                                palette,
+                                "Back to folders",
+                            ) {
+                                action("back", "")
+                            }
+                        } else if (state.folderUnreadOnly) {
                             EmptyListState(
                                 title =
                                     if (state.notice.isEmpty() || state.refreshing)
@@ -165,16 +187,6 @@ internal fun FolderMessagesContent(
                             palette = palette,
                             onOpen = { action("open", row.id) },
                         )
-                    }
-
-                    if (state.more) {
-                        item(key = "folder_load_more") {
-                            LoadMoreFooter(
-                                busy = state.busy,
-                                palette = palette,
-                                onClick = { action("more", "") },
-                            )
-                        }
                     }
                 }
             }
