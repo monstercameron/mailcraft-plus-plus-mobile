@@ -35,7 +35,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.*
+
+// The relay also enforces expiry and can revoke access earlier.
+internal fun readerTokenDeadline(issuedAtMs: Long): Long = issuedAtMs + TimeUnit.DAYS.toMillis(7)
 
 class MainActivity : ComponentActivity() {
     private var session by mutableStateOf("")
@@ -320,7 +324,7 @@ class MainActivity : ComponentActivity() {
         lockEnabled = key.locked
         canResume = PhoneKey.remembered(this)
         checking = false
-        expiry = SystemClock.elapsedRealtime() + 15 * 60 * 1000
+        expiry = readerTokenDeadline(SystemClock.elapsedRealtime())
         if (preserve && ui.busy) {
             pending?.cancel()
             ui = ui.copy(busy = false)
