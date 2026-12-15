@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
     private var pending: Job? = null
     private var expiry = 0L
     private var watcher: Job? = null
+    private var updateDialog by mutableStateOf(false)
     private var appearanceDialog by mutableStateOf(false)
     private var alertDialog by mutableStateOf(false)
     private var changingAlerts by mutableStateOf(false)
@@ -119,6 +120,7 @@ class MainActivity : ComponentActivity() {
         window.decorView.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         window.decorView.importantForContentCapture =
             View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
+        lifecycleScope.launch(Dispatchers.IO) { AppUpdate.cleanCache(applicationContext) }
         val initialMode = Appearance.load(this)
         setContent {
             var mode by remember { mutableStateOf(initialMode) }
@@ -138,7 +140,15 @@ class MainActivity : ComponentActivity() {
                     }
                 } else if (session.isEmpty()) {
                     key(lockedEpoch) {
-                        SignIn(ui.busy, ui.notice, lockEnabled, canResume, ::reopen, ::login) {
+                        SignIn(
+                            ui.busy,
+                            ui.notice,
+                            lockEnabled,
+                            canResume,
+                            ::reopen,
+                            ::login,
+                            { updateDialog = true },
+                        ) {
                             appearanceDialog = true
                         }
                     }
@@ -183,6 +193,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
+                if (updateDialog) UpdateDialog { updateDialog = false }
                 if (appearanceDialog) {
                     AppearancePicker(
                         onSelect = {
@@ -536,6 +547,7 @@ class MainActivity : ComponentActivity() {
             "alerts" -> if (!changingAlerts) alertDialog = true
             "lock" -> lockDialog = true
             "lockNow" -> if (lockEnabled) hide()
+            "updates" -> updateDialog = true
             "theme" -> appearanceDialog = true
             "refresh" -> load(ui.screen, ui.query, ui.folder)
             "more" -> if (!ui.busy && ui.more) load(ui.screen, ui.query, ui.folder, more = true)
@@ -590,6 +602,7 @@ private fun SignIn(
     remembered: Boolean,
     resume: () -> Unit,
     submit: (String, String) -> Unit,
+    updates: () -> Unit,
     appearance: () -> Unit,
 ) {
     var pass by remember { mutableStateOf("") }
@@ -660,6 +673,9 @@ private fun SignIn(
                 else "This phone stays signed in. Turn on App lock to lock when you leave.",
                 style = MaterialTheme.typography.bodyMedium,
             )
+            TextButton(onClick = updates, enabled = !busy) {
+                Text("Check for updates · v${BuildConfig.VERSION_NAME}")
+            }
         }
     }
 }

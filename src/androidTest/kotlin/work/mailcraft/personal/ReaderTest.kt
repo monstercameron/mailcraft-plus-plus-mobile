@@ -144,6 +144,23 @@ class ReaderTest {
     }
 
     @Test
+    fun updateCheckWorksBeforeAndAfterSignIn() {
+        start()
+        fun checkUpdate() {
+            show(By.textStartsWith("Check for updates")).click()
+            show(By.text("Installed · v${BuildConfig.VERSION_NAME}"))
+            show(By.text("This relay has no Android download yet."))
+            show(By.text("Cancel")).click()
+        }
+        checkUpdate()
+        show(By.text("Unlock"))
+        signIn()
+        show(By.desc("Folders")).click()
+        checkUpdate()
+        show(By.text("PRIVATE FOLDERS"))
+    }
+
+    @Test
     fun backRestoresScrolledInbox() {
         start()
         signIn()

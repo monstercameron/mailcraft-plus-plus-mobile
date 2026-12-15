@@ -48,6 +48,14 @@ Replace `https://mail.example.org` with your own HTTPS origin. Omit the trailing
 
 The unsigned package is at `build/outputs/apk/release/PersonalReader-release-unsigned.apk`. [Sign it and make it available on your relay](docs/distribution.md). Then sign in with the relay owner's password and any required second factor.
 
+### Update without Google Play
+
+Once you have v0.13.0 or later, tap **Check for updates** on the sign-in screen or open **Folders → Check for updates**. The app asks your own relay for the available version and download size. Tap **Download** to fetch it. MailCraft++ checks that it is a newer build of the same app with the same signing certificate.
+
+If Android prompts for permission, tap **Open settings**, enable **Allow from this source** for MailCraft++ and return. Tap **Install update** and confirm in Android. You can turn the permission off again afterward. No background downloads or automatic installs run.
+
+On an older version, install the latest signed APK from your relay's web lock screen once, over your existing app. If the signing keys do not match, contact your operator before proceeding. Uninstalling removes local settings and device keys.
+
 ### Before you put mail on a phone
 
 **Lock on exit is off by default.** Anyone who can open your unlocked phone can read your signed-in mailbox. Enable **Folders → App lock** for a supported strong fingerprint, face unlock or owner sign-in. If the phone goes missing, revoke both the reader and alert sessions in the web app's Security settings.

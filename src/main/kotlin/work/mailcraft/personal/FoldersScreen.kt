@@ -89,6 +89,19 @@ internal fun FoldersContent(
                 )
             }
 
+            item(key = "ctrl_updates") {
+                PlainListRow(
+                    glyph = LineGlyph.Update,
+                    glyphTint = palette.inkSecondary,
+                    title = "Check for updates",
+                    subtitle = "MailCraft++ v${BuildConfig.VERSION_NAME}",
+                    trailingText = null,
+                    showChevron = true,
+                    palette = palette,
+                    onClick = { action("updates", "") },
+                )
+            }
+
             item(key = "ctrl_refresh") {
                 PlainListRow(
                     glyph = LineGlyph.Refresh,
