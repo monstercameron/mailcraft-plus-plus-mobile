@@ -25,6 +25,7 @@ The app works with one synced Gmail account. It uses the relay's `/reader/v1` AP
 
 - **Catch deadlines.** See overdue mail, today's deadlines and tomorrow's commitments first. Important includes filed mail. Back returns to your place in the list.
 - **Find something fast.** Search senders, subjects, folders, categories, summaries and previews. Copy a recent code in one tap. Never-scan exclusions also apply on the phone.
+- **Check private folders.** See unread and read counts below each folder name, including messages beyond the first page. Requires MailCraft++ relay v0.16.0 or later.
 - **Read comfortably.** Choose system, light or dark mode. Read formatted email with images hidden. Show them once or remember a choice for that message.
 - **Keep alerts discreet.** Optional background checks use Android's scheduler. Notifications hide the sender, subject, body and codes. Delivery can be delayed by power management.
 

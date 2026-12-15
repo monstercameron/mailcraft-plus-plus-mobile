@@ -2,6 +2,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 package work.mailcraft.personal
 
+data class FolderCounts(val unread: Int, val read: Int) {
+    val label: String
+        get() = "$unread unread · $read read"
+}
+
+data class ReaderFolder(val name: String, val counts: FolderCounts?)
+
 data class ReaderState(
     val alerts: Boolean = false,
     val lockEnabled: Boolean = false,
@@ -12,7 +19,7 @@ data class ReaderState(
     val more: Boolean = false,
     val busy: Boolean = false,
     val notice: String = "",
-    val folders: List<String> = emptyList(),
+    val folders: List<ReaderFolder> = emptyList(),
     val folder: String = "",
 )
 
@@ -35,4 +42,9 @@ class MailRow(
     val rich: String = "",
 )
 
-class Page(val snapshot: String, val next: Int, val folders: List<String>, val rows: List<MailRow>)
+class Page(
+    val snapshot: String,
+    val next: Int,
+    val folders: List<ReaderFolder>,
+    val rows: List<MailRow>,
+)

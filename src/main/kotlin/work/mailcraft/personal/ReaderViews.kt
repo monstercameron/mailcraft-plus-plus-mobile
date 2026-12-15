@@ -201,7 +201,9 @@ private fun ReaderTopBar(
                     else -> "Unread · Peek"
                 }
             }
-            state.screen == "folder" -> "${state.rows.size} messages"
+            state.screen == "folder" ->
+                state.folders.firstOrNull { it.name == state.folder }?.counts?.label
+                    ?: "${state.rows.size} loaded"
             state.screen == "codes" -> {
                 val codeCount = state.rows.count { it.code.isNotBlank() }
                 if (codeCount == 1) "1 recent code" else "$codeCount recent codes"

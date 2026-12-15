@@ -494,6 +494,15 @@ class MainActivity : ComponentActivity() {
                                     ui = ui.copy(alerts = MailAlerts.enabled(applicationContext))
                             }
                         }
+                        // Reuse full counts only while viewing the same relay snapshot.
+                        val folders =
+                            if (
+                                screen == "folder" &&
+                                    page.snapshot == snapshot &&
+                                    (existing.screen == "folder" || existing.screen == "folders")
+                            )
+                                existing.folders
+                            else page.folders
                         snapshot = page.snapshot
                         next = page.next
                         val shown =
@@ -501,12 +510,7 @@ class MainActivity : ComponentActivity() {
                             else page.rows
                         val window = if (more) (existing.rows + shown).takeLast(120) else shown
                         ui =
-                            ui.copy(
-                                rows = window,
-                                folders = page.folders,
-                                busy = false,
-                                more = next > 0,
-                            )
+                            ui.copy(rows = window, folders = folders, busy = false, more = next > 0)
                     }
                 } catch (e: CancellationException) {
                     throw e

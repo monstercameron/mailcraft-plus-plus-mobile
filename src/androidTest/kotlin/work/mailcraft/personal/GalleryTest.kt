@@ -151,6 +151,8 @@ class GalleryTest {
             }
             val ready =
                 when (tag) {
+                    "folders",
+                    "folders-dark" -> androidx.test.uiautomator.By.text("3 unread · 39 read")
                     "detail" -> androidx.test.uiautomator.By.text("SUMMARY")
                     "codes" -> androidx.test.uiautomator.By.text("Verification Codes")
                     "search" -> androidx.test.uiautomator.By.text("Harbor")
@@ -170,6 +172,20 @@ class GalleryTest {
             }
         }
         try {
+            val folders =
+                ReaderState(
+                    screen = "folders",
+                    folders =
+                        listOf(
+                            ReaderFolder("Inbox", FolderCounts(3, 39)),
+                            ReaderFolder("Archive", FolderCounts(0, 4132)),
+                            ReaderFolder("Orders and receipts", FolderCounts(12, 78)),
+                            ReaderFolder("Projects", FolderCounts(7, 125)),
+                            ReaderFolder("Travel", FolderCounts(0, 0)),
+                        ),
+                )
+            render("folders", folders)
+            render("folders-dark", folders, Appearance.Dark)
             render("inbox", ReaderState(rows = rows))
             render("detail", ReaderState(screen = "detail", detail = detail), Appearance.Dark)
             render(

@@ -12,7 +12,14 @@ struct Page {
     snapshot: String,
     next: usize,
     folders: Vec<String>,
+    #[serde(rename = "folderCounts")]
+    folder_counts: Option<Vec<FolderCounts>>,
     rows: Vec<Row>,
+}
+#[derive(Deserialize)]
+struct FolderCounts {
+    unread: u32,
+    read: u32,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -65,7 +72,26 @@ pub fn decode_page(bytes: &[u8], detail: bool) -> Option<Vec<String>> {
         page.next.to_string(),
         page.folders.len().to_string(),
     ];
-    out.extend(page.folders.into_iter().map(|f| visible(&f, 128)));
+    // Older relays supply names only. Preserve unknown counts as empty
+    // fields, distinct from the two zeros returned for an empty folder.
+    if let Some(counts) = &page.folder_counts
+        && (counts.len() != page.folders.len()
+            || counts
+                .iter()
+                .map(|c| u64::from(c.unread) + u64::from(c.read))
+                .sum::<u64>()
+                > 100_000)
+    {
+        return None;
+    }
+    for (i, folder) in page.folders.iter().enumerate() {
+        out.push(visible(folder, 128));
+        if let Some(count) = page.folder_counts.as_ref().and_then(|counts| counts.get(i)) {
+            out.extend([count.unread.to_string(), count.read.to_string()]);
+        } else {
+            out.extend([String::new(), String::new()]);
+        }
+    }
     let render = detail && page.rows.len() == 1;
     for r in page.rows {
         if !valid(&r.id) || r.date < 0 || r.date > 253402300799 || r.categories.len() > 256 {

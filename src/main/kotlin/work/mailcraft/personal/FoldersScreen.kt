@@ -42,17 +42,17 @@ internal fun FoldersContent(
             } else {
                 itemsIndexed(
                     items = state.folders,
-                    key = { idx, folderName -> "fld_${idx}_$folderName" },
-                ) { _, folderName ->
+                    key = { idx, folder -> "fld_${idx}_${folder.name}" },
+                ) { _, folder ->
                     PlainListRow(
                         glyph = LineGlyph.Folder,
                         glyphTint = palette.accent,
-                        title = folderName,
-                        subtitle = null,
+                        title = folder.name,
+                        subtitle = folder.counts?.label,
                         trailingText = null,
                         showChevron = true,
                         palette = palette,
-                        onClick = { action("folder", folderName) },
+                        onClick = { action("folder", folder.name) },
                     )
                 }
             }

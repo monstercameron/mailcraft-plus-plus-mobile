@@ -49,3 +49,28 @@ fn code_matches_the_visible_part_only() {
     assert!(fields.iter().any(|s| s == "443322"));
     assert!(fields.iter().all(|s| !s.contains("991122")));
 }
+
+#[test]
+fn folder_counts_are_bounded_and_distinguish_empty_from_unknown() {
+    let mut data =
+        json!({"snapshot":"a".repeat(64),"next":0,"folders":["Inbox","Travel"],"rows":[]});
+    let unpack = |v: &Value| decode(v.to_string().as_bytes());
+    assert_eq!(
+        &unpack(&data).unwrap()[3..],
+        ["Inbox", "", "", "Travel", "", ""]
+    );
+    data["folderCounts"] = json!([{"unread":42,"read":1200},{"unread":0,"read":0}]);
+    assert_eq!(
+        &unpack(&data).unwrap()[3..],
+        ["Inbox", "42", "1200", "Travel", "0", "0"]
+    );
+    for bad in [
+        json!([]),
+        json!([{"unread":0,"read":1}]),
+        json!([{"unread":-1,"read":2},{"unread":0,"read":0}]),
+        json!([{"unread":100000,"read":0},{"unread":1,"read":0}]),
+    ] {
+        data["folderCounts"] = bad;
+        assert!(unpack(&data).is_none());
+    }
+}

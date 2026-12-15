@@ -7,7 +7,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PageDecoderTest {
-    private val header = arrayOf("a".repeat(64), "30", "2", "Inbox", "Travel")
+    private val header = arrayOf("a".repeat(64), "30", "2", "Inbox", "3", "39", "Travel", "0", "1")
 
     private fun record(due: String = "") =
         arrayOf(
@@ -32,7 +32,13 @@ class PageDecoderTest {
     @Test
     fun decodesMultipleRowsAndPreservesLeadingZeroes() {
         val page = decodePage(header + record() + record())
-        assertEquals(listOf("Inbox", "Travel"), page.folders)
+        assertEquals(
+            listOf(
+                ReaderFolder("Inbox", FolderCounts(3, 39)),
+                ReaderFolder("Travel", FolderCounts(0, 1)),
+            ),
+            page.folders,
+        )
         assertEquals(30, page.next)
         assertEquals(2, page.rows.size)
         val message = page.rows.last()
@@ -44,12 +50,21 @@ class PageDecoderTest {
     }
 
     @Test
+    fun emptyAndUnknownFolderCountsDiffer() {
+        val page = decodePage(arrayOf("a", "0", "2", "Empty", "0", "0", "Unknown", "", ""))
+        assertEquals(FolderCounts(0, 0), page.folders.first().counts)
+        assertNull(page.folders.last().counts)
+    }
+
+    @Test
     fun corruptBridgeDataFailsAsARelayError() {
         for (bad in
             listOf(
                 emptyArray<String>(),
                 arrayOf("a", "-1", "0"),
                 header + "truncated",
+                arrayOf("a", "0", "1", "Inbox", "-1", "0"),
+                arrayOf("a", "0", "1", "Inbox", "", "3"),
                 header + record().apply { this[8] = "not a date" },
                 header + record().apply { this[9] = "yes" },
                 arrayOf("a", "0", "513"),
