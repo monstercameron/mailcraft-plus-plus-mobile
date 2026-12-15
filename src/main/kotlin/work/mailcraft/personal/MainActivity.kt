@@ -502,6 +502,11 @@ class MainActivity : ComponentActivity() {
         id: String = "",
         more: Boolean = false,
         manual: Boolean = false,
+        unreadOnly: Boolean =
+            screen == "folder" &&
+                ui.screen == "folder" &&
+                ui.folder == folderName &&
+                ui.folderUnreadOnly,
     ) {
         val current = session
         if (current.isEmpty()) return
@@ -516,9 +521,17 @@ class MainActivity : ComponentActivity() {
                     more ||
                     (existing.screen == screen &&
                         existing.query == term &&
-                        existing.folder == folderName) ->
+                        existing.folder == folderName &&
+                        existing.folderUnreadOnly == unreadOnly) ->
                     existing.copy(busy = true, refreshing = manual, notice = "")
-                else -> ReaderState(screen = screen, query = term, folder = folderName, busy = true)
+                else ->
+                    ReaderState(
+                        screen = screen,
+                        query = term,
+                        folder = folderName,
+                        folderUnreadOnly = unreadOnly,
+                        busy = true,
+                    )
             }
         pending =
             lifecycleScope.launch {
@@ -539,12 +552,27 @@ class MainActivity : ComponentActivity() {
                     val page =
                         withContext(Dispatchers.IO) {
                             try {
-                                Relay.page(current, screen, term, folderName, id, anchor, offset)
+                                Relay.page(
+                                    current,
+                                    screen,
+                                    term,
+                                    folderName,
+                                    id,
+                                    anchor,
+                                    offset,
+                                    unreadOnly,
+                                )
                             } catch (error: RelayError) {
                                 if (error.status != 409 || id.isNotEmpty()) throw error
                                 // Never append a new revision to older pages.
                                 restarted = more
-                                Relay.page(current, screen, term, folderName)
+                                Relay.page(
+                                    current,
+                                    screen,
+                                    term,
+                                    folderName,
+                                    unreadOnly = unreadOnly,
+                                )
                             }
                         }
                     if (turn != generation || current != session) return@launch
@@ -604,6 +632,20 @@ class MainActivity : ComponentActivity() {
                     when ((e as? RelayError)?.status) {
                         401,
                         403 -> if (!changingLock) expired()
+                        400 ->
+                            if (unreadOnly) {
+                                ui =
+                                    ui.copy(
+                                        busy = false,
+                                        more = false,
+                                        notice = "Update the relay to use Unread in folders.",
+                                    )
+                            } else
+                                ui =
+                                    ui.copy(
+                                        busy = false,
+                                        notice = "Could not read the relay. Please refresh.",
+                                    )
                         404,
                         409 -> {
                             snapshot = ""
@@ -650,7 +692,11 @@ class MainActivity : ComponentActivity() {
             "more" -> if (!ui.busy && ui.more) load(ui.screen, ui.query, ui.folder, more = true)
             "tab" -> load(value)
             "query" -> if (value.length <= 120) load("search", term = value)
-            "folder" -> load("folder", folderName = value)
+            "folder" -> load("folder", folderName = value, unreadOnly = false)
+            "folderFilter" ->
+                if (ui.screen == "folder" && (value == "unread") != ui.folderUnreadOnly) {
+                    load("folder", folderName = ui.folder, unreadOnly = value == "unread")
+                }
             "open" -> if (!ui.busy) load("detail", id = value)
             "back" ->
                 when (ui.screen) {

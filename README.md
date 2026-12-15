@@ -29,7 +29,7 @@ Use relay **v0.17.0** or newer for All Mail and on-demand sync. The app works wi
 
 - **Catch deadlines.** See overdue mail, today's deadlines and tomorrow's commitments first. Important includes filed mail. Back returns to your place in the list.
 - **Find something fast.** Search senders, subjects, folders, categories, summaries and previews. Copy a recent code in one tap. Never-scan exclusions also apply on the phone.
-- **Check private folders.** See unread and read counts below each folder name, including messages beyond the first page. Requires MailCraft++ relay v0.16.0 or later.
+- **Check private folders.** See unread and read counts below each folder name, including messages beyond the first page. Choose **All** or **Unread** inside a folder. Unread covers the entire folder and stays selected through refresh and opening a message. Folder filtering requires relay v0.18.0 or later.
 - **Read comfortably.** Choose system, light or dark mode. Read formatted email with images hidden. Show them once or remember a choice for that message.
 - **Manage this phone.** The Settings gear opens appearance, mail alerts, app lock, updates and sign-out. Back returns to the same message or list.
 - **Keep alerts discreet.** Optional background checks use Android's scheduler. Notifications hide the sender, subject, body and codes. Delivery can be delayed by power management.

@@ -161,6 +161,9 @@ class GalleryTest {
                     "settings-dark" -> androidx.test.uiautomator.By.text("Mail alerts")
                     "folders",
                     "folders-dark" -> androidx.test.uiautomator.By.text("3 unread · 39 read")
+                    "folder-unread" -> androidx.test.uiautomator.By.text("Unread")
+                    "folder-all" ->
+                        androidx.test.uiautomator.By.descContains("Workshop photographs")
                     "all" -> androidx.test.uiautomator.By.text("Newest first")
                     "detail" -> androidx.test.uiautomator.By.text("SUMMARY")
                     "codes" -> androidx.test.uiautomator.By.text("Verification Codes")
@@ -168,6 +171,24 @@ class GalleryTest {
                     else -> androidx.test.uiautomator.By.text("RECENT CODES")
                 }
             check(device.wait(androidx.test.uiautomator.Until.hasObject(ready), 5000))
+            if (tag == "folder-unread") {
+                check(
+                    device.wait(
+                        androidx.test.uiautomator.Until.gone(
+                            androidx.test.uiautomator.By.descContains("Workshop photographs")
+                        ),
+                        5000,
+                    )
+                )
+                check(
+                    device.wait(
+                        androidx.test.uiautomator.Until.hasObject(
+                            androidx.test.uiautomator.By.descContains("Revised vendor quote")
+                        ),
+                        5000,
+                    )
+                )
+            }
             inst.waitForIdleSync()
             device.waitForIdle(1500L)
             inst.runOnMainSync {
@@ -197,6 +218,19 @@ class GalleryTest {
             render("settings-dark", ReaderState(), Appearance.Dark)
             render("folders", folders)
             render("folders-dark", folders, Appearance.Dark)
+            val projects =
+                ReaderState(
+                    screen = "folder",
+                    folder = "Projects",
+                    folders = listOf(ReaderFolder("Projects", FolderCounts(1, 1))),
+                    rows = rows.filter { "Projects" in it.categories },
+                )
+            render("folder-all", projects)
+            render(
+                "folder-unread",
+                projects.copy(folderUnreadOnly = true, rows = projects.rows.filterNot { it.read }),
+                Appearance.Dark,
+            )
             render("inbox", ReaderState(rows = rows))
             render(
                 "all",

@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
@@ -53,7 +54,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -304,10 +304,12 @@ private fun FilterSegmentedStrip(
 }
 
 @Composable
-private fun FilterSegmentPill(
+internal fun FilterSegmentPill(
     label: String,
     selected: Boolean,
     palette: ReaderPalette,
+    role: Role = Role.Tab,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val fill by
@@ -324,11 +326,11 @@ private fun FilterSegmentPill(
         )
     Box(
         modifier =
-            Modifier.sizeIn(minHeight = 36.dp)
+            modifier
+                .sizeIn(minHeight = 36.dp)
                 .clip(RoundedCornerShape(999.dp))
                 .background(fill)
-                .clickable(role = Role.Tab, onClick = onClick)
-                .semantics { this.selected = selected }
+                .selectable(selected = selected, role = role, onClick = onClick)
                 .padding(horizontal = 9.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {

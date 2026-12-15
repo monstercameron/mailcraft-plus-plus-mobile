@@ -229,6 +229,40 @@ class ReaderTest {
     }
 
     @Test
+    fun folderUnreadSelectionSurvivesRefreshAndBack() {
+        start()
+        signIn()
+        show(By.desc("Folders")).click()
+        show(By.text("3 unread · 39 read")).click()
+        show(By.descContains("Workshop notes 7"))
+        val unread = By.text("Unread")
+        val all = By.text("All")
+        show(unread).click()
+        show(By.descContains("Revised vendor quote"))
+        device.waitForIdle()
+        assertFalse(device.hasObject(By.descContains("Workshop notes 7")))
+        show(By.text("3 unread · 39 read"))
+        show(By.descContains("Revised vendor quote")).click()
+        show(By.text("SUMMARY"))
+        show(By.desc("Back")).click()
+        show(unread)
+        assertFalse(device.hasObject(By.descContains("Workshop notes 7")))
+        show(By.desc("Refresh")).click()
+        show(By.textContains("Gmail sync is paused"))
+        assertFalse(device.hasObject(By.descContains("Workshop notes 7")))
+        show(all).click()
+        show(By.descContains("Workshop notes 7"))
+        show(By.desc("Back")).click()
+        show(By.text("Travel")).click()
+        show(By.descContains("Travel receipt"))
+        show(unread).click()
+        show(By.text("No unread messages"))
+        assertFalse(device.hasObject(By.descContains("Travel receipt")))
+        show(By.text("Show all messages")).click()
+        show(By.descContains("Travel receipt"))
+    }
+
+    @Test
     fun backRestoresScrolledInbox() {
         start()
         signIn()

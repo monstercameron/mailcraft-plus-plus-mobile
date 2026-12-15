@@ -3,13 +3,21 @@
 
 package work.mailcraft.personal
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -81,49 +89,94 @@ internal fun FolderMessagesContent(
     today: CalendarDay,
     action: (String, String) -> Unit,
 ) {
-    if (state.busy && state.rows.isEmpty()) PendingRows()
-    else
-        LazyColumn(
-            state = rememberReaderList(state),
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 16.dp),
-        ) {
-            if (state.rows.isEmpty()) {
-                item(key = "folder_empty") {
-                    EmptyListState(
-                        title =
-                            if (state.screen == "all") "No synced mail"
-                            else "No messages in ${state.folder.ifBlank { "this folder" }}",
-                        subtitle =
-                            if (state.screen == "all") "Pull down to check for mail."
-                            else "Messages filed to this folder appear here.",
-                        palette = palette,
-                        actionLabel =
-                            if (state.screen == "all") "Back to Inbox" else "Back to folders",
-                        onAction = { action("back", "") },
-                    )
+    Column(Modifier.fillMaxSize()) {
+        if (state.screen == "folder") {
+            val shape = RoundedCornerShape(999.dp)
+            Row(
+                Modifier.fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .selectableGroup()
+                    .background(palette.bgSurfaceSubtle, shape)
+                    .border(1.dp, palette.borderHairline, shape)
+                    .padding(3.dp)
+            ) {
+                FilterSegmentPill(
+                    "All",
+                    !state.folderUnreadOnly,
+                    palette,
+                    Role.RadioButton,
+                    Modifier.weight(1f),
+                ) {
+                    action("folderFilter", "all")
                 }
-            } else {
-                itemsIndexed(items = state.rows, key = { idx, row -> "fm_${idx}_${row.id}" }) {
-                    _,
-                    row ->
-                    ScheduleRailMailRow(
-                        row = row,
-                        timing = computeRailTiming(row, today),
-                        palette = palette,
-                        onOpen = { action("open", row.id) },
-                    )
-                }
-
-                if (state.more) {
-                    item(key = "folder_load_more") {
-                        LoadMoreFooter(
-                            busy = state.busy,
-                            palette = palette,
-                            onClick = { action("more", "") },
-                        )
-                    }
+                FilterSegmentPill(
+                    "Unread",
+                    state.folderUnreadOnly,
+                    palette,
+                    Role.RadioButton,
+                    Modifier.weight(1f),
+                ) {
+                    action("folderFilter", "unread")
                 }
             }
         }
+        if (state.busy && state.rows.isEmpty()) PendingRows()
+        else
+            LazyColumn(
+                state = rememberReaderList(state),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 16.dp),
+            ) {
+                if (state.rows.isEmpty()) {
+                    item(key = "folder_empty") {
+                        if (state.folderUnreadOnly) {
+                            EmptyListState(
+                                title =
+                                    if (state.notice.isEmpty() || state.refreshing)
+                                        "No unread messages"
+                                    else "Unread messages unavailable",
+                                subtitle = "Choose All to see every message in this folder.",
+                                palette = palette,
+                                actionLabel = "Show all messages",
+                                onAction = { action("folderFilter", "all") },
+                            )
+                        } else
+                            EmptyListState(
+                                title =
+                                    if (state.screen == "all") "No synced mail"
+                                    else "No messages in ${state.folder.ifBlank { "this folder" }}",
+                                subtitle =
+                                    if (state.screen == "all") "Pull down to check for mail."
+                                    else "Messages filed to this folder appear here.",
+                                palette = palette,
+                                actionLabel =
+                                    if (state.screen == "all") "Back to Inbox"
+                                    else "Back to folders",
+                                onAction = { action("back", "") },
+                            )
+                    }
+                } else {
+                    itemsIndexed(items = state.rows, key = { idx, row -> "fm_${idx}_${row.id}" }) {
+                        _,
+                        row ->
+                        ScheduleRailMailRow(
+                            row = row,
+                            timing = computeRailTiming(row, today),
+                            palette = palette,
+                            onOpen = { action("open", row.id) },
+                        )
+                    }
+
+                    if (state.more) {
+                        item(key = "folder_load_more") {
+                            LoadMoreFooter(
+                                busy = state.busy,
+                                palette = palette,
+                                onClick = { action("more", "") },
+                            )
+                        }
+                    }
+                }
+            }
+    }
 }

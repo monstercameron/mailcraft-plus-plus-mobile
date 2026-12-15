@@ -83,7 +83,7 @@ internal fun rememberReaderList(state: ReaderState): LazyListState {
     val identity =
         when (slot) {
             "search" -> state.query
-            "folder" -> state.folder
+            "folder" -> "${state.folderUnreadOnly}:${state.folder}"
             else -> ""
         }
     val list =

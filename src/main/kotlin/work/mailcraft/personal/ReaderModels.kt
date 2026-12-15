@@ -22,6 +22,7 @@ data class ReaderState(
     val notice: String = "",
     val folders: List<ReaderFolder> = emptyList(),
     val folder: String = "",
+    val folderUnreadOnly: Boolean = false,
 )
 
 class MailRow(

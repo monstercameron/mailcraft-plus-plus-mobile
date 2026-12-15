@@ -116,6 +116,7 @@ internal object Relay {
         id: String = "",
         snapshot: String = "",
         offset: Int = 0,
+        unreadOnly: Boolean = false,
     ): Page {
         val request =
             JSONObject()
@@ -125,6 +126,8 @@ internal object Relay {
                 .put("id", id)
                 .put("snapshot", snapshot)
                 .put("offset", offset)
+        // Preserve the original request shape for unfiltered views.
+        if (unreadOnly) request.put("unreadOnly", true)
         return post("page", token, request) { c ->
             if (c.contentType != "application/json" || c.contentLengthLong > MAX)
                 throw RelayError(502)
