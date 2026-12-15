@@ -7,6 +7,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.security.NetworkSecurityPolicy
+import android.view.accessibility.AccessibilityEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.*
@@ -24,6 +25,19 @@ class ReaderTest {
     private fun show(selector: BySelector): UiObject2 =
         device.wait(Until.findObject(selector), 10000L) ?: throw AssertionError("Missing $selector")
 
+    private fun expectToast(message: String, action: () -> Unit) {
+        inst.uiAutomation.executeAndWaitForEvent(
+            { action() },
+            { event ->
+                event.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED &&
+                    event.text.any { it.toString() == message }
+            },
+            6000L,
+        )
+        // A confirmation must not also occupy a row above the inbox.
+        assertFalse(device.hasObject(By.text(message).pkg(context.packageName)))
+    }
+
     @org.junit.Before
     fun freshDevice() {
         org.junit.Assume.assumeTrue(
@@ -36,7 +50,7 @@ class ReaderTest {
 
     private fun enableLock() {
         show(By.text("Lock off")).click()
-        show(By.text("Lock on exit")).click()
+        expectToast("App lock on") { show(By.text("Lock on exit")).click() }
         show(By.text("Lock now").enabled(true))
         show(By.text("Done").enabled(true)).click()
         show(By.text("Lock on"))
@@ -75,7 +89,7 @@ class ReaderTest {
             start()
             show(By.desc("Appearance, System default, Light")).click()
             show(By.text("Currently Light"))
-            show(By.text("Dark")).click()
+            expectToast("Appearance set to Dark") { show(By.text("Dark")).click() }
             show(By.desc("Appearance, Dark"))
             assertEquals(Appearance.Dark, Appearance.load(context))
             val activity = start()
@@ -230,8 +244,7 @@ class ReaderTest {
         signIn()
         show(By.desc("Codes")).click()
         show(By.text("1 recent code"))
-        show(By.descContains("Copy verification code for ")).click()
-        show(By.text("Code copied"))
+        expectToast("Code copied") { show(By.descContains("Copy verification code for ")).click() }
         val cm = context.getSystemService(ClipboardManager::class.java)
         assertTrue(
             cm?.primaryClipDescription?.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) ==
@@ -329,9 +342,17 @@ class ReaderTest {
         try {
             start()
             signIn()
+            val quote = By.descContains("Revised vendor quote")
+            val before = show(quote).visibleCenter.y
             show(By.desc("Mail alerts off")).click()
-            show(By.text("Enable alerts")).click()
+            expectToast("Mail alerts on") { show(By.text("Enable alerts")).click() }
             show(By.desc("Mail alerts on"))
+            device.waitForIdle()
+            assertEquals(
+                "Enabling alerts must not move the inbox",
+                before,
+                show(quote).visibleCenter.y,
+            )
             device.pressHome()
             val job = jobs.getPendingJob(MailAlerts.JOB)!!
             assertTrue(job.isPersisted && job.isPeriodic && job.isRequireBatteryNotLow)
@@ -366,7 +387,7 @@ class ReaderTest {
             )
             show(By.descContains("Revised vendor quote"))
             show(By.desc("Mail alerts on")).click()
-            show(By.text("Turn off")).click()
+            expectToast("Mail alerts off") { show(By.text("Turn off")).click() }
             show(By.desc("Mail alerts off"))
             assertNull(jobs.getPendingJob(MailAlerts.JOB))
             assertFalse(MailAlerts.enabled(context))

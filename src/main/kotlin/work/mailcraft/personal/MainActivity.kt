@@ -16,6 +16,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.view.View
 import android.view.WindowInsetsController
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -40,6 +41,9 @@ import kotlinx.coroutines.*
 // The relay also enforces expiry and can revoke access earlier.
 internal fun readerTokenDeadline(issuedAtMs: Long): Long = issuedAtMs + TimeUnit.DAYS.toMillis(7)
 
+private const val LOCK_FAILURE = "Could not change app lock. Sign in again and retry."
+private const val COPY_FAILURE = "Could not copy code"
+
 class MainActivity : ComponentActivity() {
     private var session by mutableStateOf("")
     private var ui by mutableStateOf(ReaderState())
@@ -55,12 +59,36 @@ class MainActivity : ComponentActivity() {
     private var appearanceDialog by mutableStateOf(false)
     private var alertDialog by mutableStateOf(false)
     private var changingAlerts by mutableStateOf(false)
+    private var alertFailure: String? = null
+
+    private fun reportAlertFailure(message: String) {
+        alertFailure = message
+        ui = ui.copy(notice = message)
+    }
+
     private val permission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
             if (allowed && session.isNotEmpty() && MailAlerts.permitted(this)) changeAlerts(true)
             else if (session.isNotEmpty())
-                ui = ui.copy(notice = "Notifications are off. Allow them in Android settings.")
+                reportAlertFailure("Notifications are off. Allow them in Android settings.")
         }
+
+    // One-shot feedback belongs to the completed action, never to a recomposing screen.
+    private var announcement: Toast? = null
+
+    private fun announce(message: String, resolvedFailure: String? = null) {
+        // A successful retry resolves only its own error, never a sync warning.
+        if (ui.notice == resolvedFailure) ui = ui.copy(notice = "")
+        if (!entered || checking) return
+        announcement?.cancel()
+        announcement =
+            Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).also { it.show() }
+    }
+
+    private fun dismissAnnouncement() {
+        announcement?.cancel()
+        announcement = null
+    }
 
     private fun toggleAlerts() {
         alertDialog = false
@@ -94,20 +122,22 @@ class MainActivity : ComponentActivity() {
                     if (enabled) MailAlerts.enable(applicationContext, current)
                     else MailAlerts.disable(applicationContext)
                 }
-                if (current == session)
-                    ui = ui.copy(notice = if (enabled) "Mail alerts on" else "Mail alerts off")
+                if (current == session) {
+                    ui = ui.copy(alerts = enabled)
+                    announce(if (enabled) "Mail alerts on" else "Mail alerts off", alertFailure)
+                    alertFailure = null
+                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 if (current == session)
-                    ui =
-                        ui.copy(
-                            notice =
-                                when ((e as? RelayError)?.status) {
-                                    503 -> "Gmail sync is paused. Reconnect Gmail and try again."
-                                    429 -> "Remove an old device in Security and try again."
-                                    else ->
-                                        "Could not change alerts. Check notifications and try again."
-                                }
-                        )
+                    reportAlertFailure(
+                        when ((e as? RelayError)?.status) {
+                            503 -> "Gmail sync is paused. Reconnect Gmail and try again."
+                            429 -> "Remove an old device in Security and try again."
+                            else -> "Could not change alerts. Check notifications and try again."
+                        }
+                    )
             } finally {
                 changingAlerts = false
             }
@@ -196,8 +226,11 @@ class MainActivity : ComponentActivity() {
                 if (appearanceDialog) {
                     AppearancePicker(
                         onSelect = {
-                            mode = it
-                            it.save(this)
+                            if (mode != it) {
+                                it.save(this)
+                                mode = it
+                                announce("Appearance set to ${it.label}")
+                            }
                             appearanceDialog = false
                         },
                         dismiss = { appearanceDialog = false },
@@ -273,6 +306,7 @@ class MainActivity : ComponentActivity() {
     // the current view but does not reveal it until the relay validates access.
     override fun onStop() {
         entered = false
+        dismissAnnouncement()
         authentication?.cancel()
         watcher?.cancel()
         changingLock = false
@@ -285,11 +319,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun hide(signOut: Boolean = false, notice: String = "") {
+        dismissAnnouncement()
         watcher?.cancel()
         authentication?.cancel()
         appearanceDialog = false
         alertDialog = false
         lockDialog = false
+        alertFailure = null
         val old = session
         val forget = signOut || phone?.biometric != true
         session = ""
@@ -417,17 +453,16 @@ class MainActivity : ComponentActivity() {
                     val next =
                         withContext(Dispatchers.IO) { PhoneKey.create(applicationContext, enabled) }
                     val token = current.resume(this@MainActivity, next)
-                    if (entered) activate(token, next, true)
+                    if (entered) {
+                        activate(token, next, true)
+                        announce(if (lockEnabled) "App lock on" else "App lock off", LOCK_FAILURE)
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     lockDialog = false
-                    ui =
-                        ui.copy(
-                            notice =
-                                if (e is UnlockDismissed) "App lock unchanged."
-                                else "Could not change app lock. Sign in again and retry."
-                        )
+                    if (e is UnlockDismissed) announce("App lock unchanged")
+                    else ui = ui.copy(notice = LOCK_FAILURE)
                 } finally {
                     changingLock = false
                 }
@@ -579,7 +614,7 @@ class MainActivity : ComponentActivity() {
                         }
                     runCatching { cm.setPrimaryClip(clip) }
                         .onSuccess {
-                            ui = ui.copy(notice = "Code copied")
+                            announce("Code copied", COPY_FAILURE)
                             Handler(Looper.getMainLooper())
                                 .postDelayed(
                                     {
@@ -591,7 +626,7 @@ class MainActivity : ComponentActivity() {
                                     60000,
                                 )
                         }
-                        .onFailure { ui = ui.copy(notice = "Could not copy code") }
+                        .onFailure { ui = ui.copy(notice = COPY_FAILURE) }
                 }
         }
     }

@@ -2,6 +2,8 @@
 
 [Back to setup](../README.md)
 
+Short Android toasts confirm changes to mail alerts, app lock and appearance without moving the message list. A copy confirmation never includes the verification code. Errors that need attention stay on screen.
+
 ## HTML and images
 
 The Android reader uses MailCraft’s Rust MIME and HTML readers to turn the visible message into native text, headings, emphasis, lists and quotes. It stacks table cells for narrow screens. Scripts, forms, sender fonts, remote backgrounds and embedded web pages cannot run. Unsupported or oversized formatting falls back to readable text. Tap an HTTPS link to inspect the destination before opening it outside MailCraft.
