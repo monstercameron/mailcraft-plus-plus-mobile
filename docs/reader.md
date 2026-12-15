@@ -36,4 +36,4 @@ The Android reader registers a P-256 public key during owner sign-in. The privat
 
 Use a trusted TLS endpoint. Keep request bodies, Authorization, X-Reader-Arrival and X-Reader-Token out of proxy logs. The optional extra browser sync encryption does not cover these routes. The release app uses system certificate trust, blocks cleartext and refuses redirects. Debug builds use a temporary test certificate with a fixed emulator origin.
 
-The reader requests a secure window throughout the app to keep messages and verification codes out of screenshots and screen recordings. It excludes app data from backups. Copied codes are flagged sensitive. Clearing the clipboard after a minute is best effort and only applies to an unchanged copy. Other software may retain clipboard data.
+The reader allows screenshots and screen recordings. Visible messages and verification codes may appear in captures. Check the image or recording before sharing it. It excludes app data from backups. Copied codes are flagged sensitive. Clearing the clipboard after a minute is best effort and only applies to an unchanged copy. Other software may retain clipboard data.

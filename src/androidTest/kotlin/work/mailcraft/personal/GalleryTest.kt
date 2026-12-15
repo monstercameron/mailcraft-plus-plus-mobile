@@ -145,7 +145,7 @@ class GalleryTest {
         fun render(tag: String, model: ReaderState, mode: Appearance = Appearance.Light) {
             inst.runOnMainSync {
                 check(
-                    activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0
+                    activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE == 0
                 )
                 activity.setContent { ReaderTheme(mode) { ReaderViews(model) { _, _ -> } } }
             }
