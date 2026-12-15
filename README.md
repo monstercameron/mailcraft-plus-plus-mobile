@@ -1,0 +1,61 @@
+# MailCraft++ Mobile
+
+[![Android checks](https://github.com/monstercameron/mailcraft-plus-plus-mobile/actions/workflows/android.yml/badge.svg)](https://github.com/monstercameron/mailcraft-plus-plus-mobile/actions/workflows/android.yml) · **Android 13+** · **ARM64** · **Read-only preview**
+
+**Which email needs me right now?** A flight moved up an hour. A quote expires tomorrow. A sign-in code arrived two minutes ago. MailCraft++ Mobile puts those answers at the top of your inbox and lets you open the original message for context.
+
+[Set up the server](https://github.com/monstercameron/mailcraft-plus-plus#deploy-on-your-own-host) · [Build the app](#build-the-app) · [Try fictional mail](docs/testing.md) · [Privacy and app lock](docs/reader.md) · [Contribute](CONTRIBUTING.md)
+
+| Inbox | Message | Search | Codes |
+|:--:|:--:|:--:|:--:|
+| [![Inbox with two urgent deadlines](docs/personal-mail/android-inbox.png)](docs/personal-mail/android-inbox.png) | [![Quote with a deadline and saved summary](docs/personal-mail/android-detail.png)](docs/personal-mail/android-detail.png) | [![Bank and bookstore results for Harbor](docs/personal-mail/android-search.png)](docs/personal-mail/android-search.png) | [![Recent verification codes with copy buttons](docs/personal-mail/android-codes.png)](docs/personal-mail/android-codes.png) |
+
+These screens come from the Compose gallery on an ARM64 emulator. The messages, addresses and verification codes are fictional.
+
+## One mailbox, two projects
+
+| Project | What it does |
+| --- | --- |
+| [MailCraft++ web app and Go relay](https://github.com/monstercameron/mailcraft-plus-plus) | Connects to Gmail, serves the reader API and stores the synced mailbox. Use the web app to manage categories, AI filtering, summaries and reminders. |
+| **MailCraft++ Mobile** | Reads that mailbox over HTTPS. Kotlin and Compose draw the interface. Rust parses MIME and HTML and finds verification codes on the phone. |
+
+The app works with one synced Gmail account. It uses the relay's `/reader/v1` API and pins its shared Rust libraries to [MailCraft++ v0.12.1](https://github.com/monstercameron/mailcraft-plus-plus/tree/v0.12.1). The app and server can have different release numbers. Use this repository for Android changes and the [server repository](https://github.com/monstercameron/mailcraft-plus-plus/tree/main/relay) for API changes.
+
+### What you can do
+
+- **Catch deadlines.** See overdue mail, today's deadlines and tomorrow's commitments first. Important includes filed mail. Back returns to your place in the list.
+- **Find something fast.** Search senders, subjects, folders, categories, summaries and previews. Copy a recent code in one tap. Never-scan exclusions also apply on the phone.
+- **Read comfortably.** Choose system, light or dark mode. Read formatted email with images hidden. Show them once or remember a choice for that message.
+- **Keep alerts discreet.** Optional background checks use Android's scheduler. Notifications hide the sender, subject, body and codes. Delivery can be delayed by power management.
+
+Pages contain up to 30 messages and the app holds at most 120 loaded rows. Sending, deleting, mailbox editing, full-body search and offline mail storage are outside this preview. The phone makes no model requests.
+
+## Build the app
+
+**Already run MailCraft++?** If your operator offers a signed APK on the web lock screen, you can install that build. Check its signing certificate with your operator. Each release build is tied to one relay.
+
+**Building your own?** Install Git, JDK 21, Rust stable with rustup, and Android SDK command-line tools. Set `ANDROID_HOME` to the SDK directory and put `sdkmanager` on your path. The Gradle wrapper builds the Rust library for you. No separate checkout, Gmail credentials or AI keys are needed to compile.
+
+```sh
+git clone https://github.com/monstercameron/mailcraft-plus-plus-mobile.git
+cd mailcraft-plus-plus-mobile
+rustup target add aarch64-linux-android
+sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;27.2.12479018"
+./gradlew assembleRelease -PreaderOrigin=https://mail.example.org
+```
+
+Replace `https://mail.example.org` with your own HTTPS origin. Omit the trailing slash, path, credentials and query. On Windows use `.\gradlew.bat` in place of `./gradlew`. The relay address is visible in the APK.
+
+The unsigned package is at `build/outputs/apk/release/PersonalReader-release-unsigned.apk`. [Sign it and make it available on your relay](docs/distribution.md). Then sign in with the relay owner's password and any required second factor.
+
+### Before you put mail on a phone
+
+**Lock on exit is off by default.** Anyone who can open your unlocked phone can read your signed-in mailbox. Enable **Folders → App lock** for a supported strong fingerprint, face unlock or owner sign-in. If the phone goes missing, revoke both the reader and alert sessions in the web app's Security settings.
+
+Remote images can reveal your IP address and open time to the image host after approval. [Read about images, credentials and session lifetimes](docs/reader.md).
+
+## Development
+
+Start with [testing](docs/testing.md) or the [contribution guide](CONTRIBUTING.md). Share only synthetic examples in issues. [Report security issues privately](SECURITY.md).
+
+This independent Android companion builds on [MailCraft](https://github.com/UCSLabs/mailcraft) and [MailCraft++](https://github.com/monstercameron/mailcraft-plus-plus). It is maintained separately from UCS Labs. Code is available under [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE). See [NOTICE](NOTICE) for authorship and third-party credits.

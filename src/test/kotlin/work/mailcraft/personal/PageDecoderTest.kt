@@ -1,0 +1,70 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+package work.mailcraft.personal
+
+import java.time.LocalDate
+import org.junit.Assert.*
+import org.junit.Test
+
+class PageDecoderTest {
+    private val header = arrayOf("a".repeat(64), "30", "2", "Inbox", "Travel")
+
+    private fun record(due: String = "") =
+        arrayOf(
+            "b".repeat(64),
+            "Traveler",
+            "person@example.org",
+            "Gate 4",
+            "Preview",
+            "Body",
+            "Summary",
+            "Travel",
+            "123",
+            "true",
+            "false",
+            due,
+            "005412",
+            "false",
+            "Travel\nWork",
+            "[]",
+        )
+
+    @Test
+    fun decodesMultipleRowsAndPreservesLeadingZeroes() {
+        val page = decodePage(header + record() + record())
+        assertEquals(listOf("Inbox", "Travel"), page.folders)
+        assertEquals(30, page.next)
+        assertEquals(2, page.rows.size)
+        val message = page.rows.last()
+        assertTrue(message.important)
+        assertFalse(message.read)
+        assertEquals("005 412", formatCodeForDisplay(message.code))
+        assertEquals(listOf("Travel", "Work"), message.categories)
+        assertEquals("[]", message.rich)
+    }
+
+    @Test
+    fun corruptBridgeDataFailsAsARelayError() {
+        for (bad in
+            listOf(
+                emptyArray<String>(),
+                arrayOf("a", "-1", "0"),
+                header + "truncated",
+                header + record().apply { this[8] = "not a date" },
+                header + record().apply { this[9] = "yes" },
+                arrayOf("a", "0", "513"),
+            )) {
+            assertEquals(502, assertThrows(RelayError::class.java) { decodePage(bad) }.status)
+        }
+    }
+
+    @Test
+    fun handlesLeapDaysAndInvalidDeadlines() {
+        val today = LocalDate.of(2028, 2, 28)
+        fun timing(due: String) =
+            computeRailTiming(decodePage(header + record(due)).rows.single(), today)
+        assertEquals("Tomorrow", timing("2028-02-29").primaryLabel)
+        assertEquals("2D", timing("2028-03-01").secondaryLabel)
+        assertEquals(DeadlineUrgency.None, timing("2028-02-30").urgency)
+    }
+}

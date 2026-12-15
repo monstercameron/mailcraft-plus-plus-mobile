@@ -1,0 +1,20 @@
+MailCraft++ Mobile
+Copyright (c) 2026 the MailCraft contributors.
+
+The initial Android reader is based on apps/mailcraft-personal from
+https://github.com/monstercameron/mailcraft-plus-plus/tree/v0.12.1
+and shares Rust libraries with the MailCraft++ project, based on
+https://github.com/UCSLabs/mailcraft. The source is licensed under the
+MIT License or Apache License, Version 2.0, at your option.
+
+The launcher icon was designed by Martin Ball for MailCraft. The Android
+screenshots were made by the MailCraft contributors with fictional data.
+These assets are available under MIT or Apache-2.0. See the source credits
+at https://github.com/monstercameron/mailcraft-plus-plus/blob/v0.12.1/ATTRIBUTION.md.
+
+The Gradle wrapper is distributed under Apache-2.0. Its scripts retain
+the original copyright notices. Dependencies retain their own licenses.
+
+MailCraft is a trademark of UCS Care Group Limited, trading as UCS Labs.
+This project is independent and is not endorsed by UCS Labs. No UCS Labs
+brand assets from assets/trademarks are included.

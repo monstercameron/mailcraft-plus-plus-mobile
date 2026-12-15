@@ -1,0 +1,53 @@
+name: Android checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check release files
+        run: |
+          echo "76805e32c009c0cf0dd5d206bddc9fb22ea42e84db904b764f3047de095493f3  gradle/wrapper/gradle-wrapper.jar" | sha256sum -c -
+          if git ls-files -ci --exclude-standard | grep .; then
+            echo "Tracked files match private or generated paths"
+            exit 1
+          fi
+          test "$(cat VERSION)" = "$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')"
+      - name: Test native mail parsing
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup component add rustfmt clippy
+          rustup target add aarch64-linux-android
+          cargo fmt --all --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+      - name: Install Android build tools
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0" "ndk;27.2.12479018"
+      - name: Test Kotlin, compile instrumentation and build unsigned APK
+        run: |
+          ./gradlew --no-daemon testDebugUnitTest assembleDebugAndroidTest lintRelease assembleRelease -PreaderOrigin=https://mail.example.org
+          apk=build/outputs/apk/release/PersonalReader-release-unsigned.apk
+          test "$(unzip -p "$apk" assets/mailcraft-version.txt)" = "$(cat VERSION)"
+          unzip -t "$apk" lib/arm64-v8a/libpersonal_reader.so
+          if unzip -Z1 "$apk" | grep -E 'reader_test_ca|\.(pem|jks|keystore)$'; then
+            echo "Unexpected key material in release APK"
+            exit 1
+          fi
