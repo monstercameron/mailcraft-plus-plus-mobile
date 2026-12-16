@@ -37,6 +37,29 @@ class MailWindowTest {
     }
 
     @Test
+    fun readsPreserveSiblingOrderAndTrackUnreadCursor() {
+        val list = batch(0).extend(batch(30), 1)
+        val initial =
+            list.copy(
+                screen = "detail",
+                detail = list.rows.first(),
+                folders = listOf(ReaderFolder("Inbox", FolderCounts(60, 0))),
+            )
+        val changed = initial.afterRead("0", true, true).afterRead("0", true, true)
+        assertTrue(changed.detail!!.read)
+        assertTrue(changed.rows.first().read)
+        assertEquals(FolderCounts(59, 1), changed.folders.single().counts)
+        assertEquals(29, changed.offsetFor("30"))
+        assertEquals(59, changed.adjacentOffset(1))
+        assertEquals(60, changed.afterRead("0", false, true).adjacentOffset(1))
+        assertEquals(60, initial.afterRead("0", true, false).adjacentOffset(1))
+        val allRead =
+            (0..29).fold(batch(0)) { state, id -> state.afterRead(id.toString(), true, true) }
+        assertEquals(0, allRead.adjacentOffset(1))
+        assertEquals(30, allRead.rows.size)
+    }
+
+    @Test
     fun boundedInBothDirections() {
         var list = batch(0)
         for (i in 1..300) {

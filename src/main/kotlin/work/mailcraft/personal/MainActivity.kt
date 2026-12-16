@@ -69,6 +69,8 @@ class MainActivity : ComponentActivity() {
     private var composer by mutableStateOf<String?>(null)
     private var deleting by mutableStateOf(false)
     private var actionsChanged = false
+    // Returning to the list must not cancel an in-flight Gmail read receipt.
+    private var readSync: Job? = null
     private var filingId by mutableStateOf<String?>(null)
     private var updateDialog by mutableStateOf(false)
     private var appearanceDialog by mutableStateOf(false)
@@ -395,6 +397,7 @@ class MainActivity : ComponentActivity() {
                     if (ui.notice == "Connection interrupted. Retrying…") ui = ui.copy(notice = "")
                     if (
                         updated != null &&
+                            readSync?.isActive != true &&
                             composer == null &&
                             filingId == null &&
                             ui.loadingEdge == 0 &&
@@ -496,6 +499,8 @@ class MainActivity : ComponentActivity() {
         composer = null
         deleting = false
         actionsChanged = false
+        readSync?.cancel()
+        readSync = null
         filingId = null
         authentication?.cancel()
         appearanceDialog = false
@@ -729,10 +734,12 @@ class MainActivity : ComponentActivity() {
             )
         val toRestore = restoreMessage
         restoreMessage = null
-        val revision = snapshot
         pending =
             lifecycleScope.launch {
                 try {
+                    readSync?.join()
+                    if (turn != generation || current != session) return@launch
+                    val revision = snapshot
                     if (
                         screen == "search" &&
                             term.isNotEmpty() &&
@@ -805,13 +812,24 @@ class MainActivity : ComponentActivity() {
                         return@launch
                     }
                     val folders =
-                        if (
-                            screen == "folder" &&
+                        when {
+                            screen != "folder" -> page.folders
+                            !old.markingRead &&
                                 page.snapshot == revision &&
-                                old.folders.any { it.counts != null }
-                        )
-                            old.folders
-                        else page.folders
+                                old.folders.any { it.counts != null } -> old.folders
+                            // Folder rows carry names only. A quick Back can occur
+                            // before the signed change updated the old counts.
+                            old.screen == "detail" ->
+                                withContext(Dispatchers.IO) {
+                                    runCatching {
+                                            Relay.page(current, "folders", snapshot = page.snapshot)
+                                                .folders
+                                        }
+                                        .getOrNull()
+                                } ?: page.folders
+                            else -> page.folders
+                        }
+                    if (turn != generation || current != session) return@launch
                     val rows =
                         if (screen == "codes") page.rows.filter { it.code.isNotBlank() }
                         else page.rows
@@ -881,7 +899,7 @@ class MainActivity : ComponentActivity() {
                     }
                     if (toRestore != null && rows.any { it.id == toRestore }) {
                         ui = ui.copy(returnTo = toRestore)
-                        openMessage(toRestore)
+                        openMessage(toRestore, restoring = true)
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -949,7 +967,7 @@ class MainActivity : ComponentActivity() {
             }
     }
 
-    private fun openMessage(id: String) {
+    private fun openMessage(id: String, restoring: Boolean = false) {
         if (ui.busy || ui.rows.none { it.id == id }) return
         val source =
             (if (ui.screen == "detail") ui.copy(screen = previous, detail = null) else ui).copy(
@@ -964,7 +982,7 @@ class MainActivity : ComponentActivity() {
         pending =
             lifecycleScope.launch {
                 try {
-                    displayMessage(source, id, version, current, turn)
+                    displayMessage(source, id, version, current, turn, restoring)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -1001,6 +1019,7 @@ class MainActivity : ComponentActivity() {
         version: String,
         current: String,
         turn: Long,
+        restoring: Boolean = false,
     ) {
         val (detail, saved) =
             withContext(Dispatchers.IO) {
@@ -1045,6 +1064,66 @@ class MainActivity : ComponentActivity() {
                 canPrevious = index > 0 || source.offset > 0,
                 canNext = index < ordered.lastIndex || source.more,
             )
+        // Opening is an explicit user gesture. Previews, list prefetch, saved
+        // copies and automatic activity restoration must never change Gmail.
+        if (!restoring && entered && source.screen != "saved" && !detail.read) {
+            markOpenedRead(detail)
+        }
+    }
+
+    private fun markOpenedRead(row: MailRow) {
+        val key = phone ?: return
+        val current = session
+        val parent = previous
+        val filtered = parent == "unread" || (parent == "folder" && ui.folderUnreadOnly)
+        ui = ui.copy(markingRead = true)
+        readSync =
+            lifecycleScope.launch {
+                try {
+                    val revision = writeMessageFlag(key, current, row, "read")
+                    if (current != session) return@launch
+                    // The user can already be back at the list. Update its lightweight
+                    // row, never replace it with an entire message body.
+                    if (ui.detail?.id == row.id || ui.screen == parent) {
+                        ui = ui.afterRead(row.id, true, filtered)
+                        if (filtered && ui.screen == "detail") actionsChanged = true
+                        if (revision != null) snapshot = revision
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (current == session) {
+                        val problem = "Could not mark read. " + actionError(e, false)
+                        if (ui.detail?.id == row.id) ui = ui.copy(notice = problem)
+                        else announce(problem)
+                    }
+                } finally {
+                    if (current == session) ui = ui.copy(markingRead = false)
+                }
+            }
+    }
+
+    private suspend fun writeMessageFlag(
+        key: PhoneKey,
+        current: String,
+        row: MailRow,
+        kind: String,
+    ): String? {
+        val input = org.json.JSONObject().put("Action", kind).put("ID", row.id)
+        val response = submitMailAction(this, key, current, input)
+        if (!response.optBoolean("OK")) throw RelayError(502)
+        return withContext(Dispatchers.IO) {
+            runCatching { vault.clearTemporary() }
+            // A signed action advances the relay revision. Use it for the
+            // next sibling instead of requesting a now-stale detail.
+            val latest = runCatching { Relay.status(current) }.getOrNull()
+            if (latest != null && kind in listOf("read", "unread")) {
+                runCatching {
+                    vault.putMessage(Page(latest, 0, emptyList(), listOf(row.afterAction(kind))))
+                }
+            }
+            latest
+        }
     }
 
     private fun extend(direction: Int) {
@@ -1113,12 +1192,9 @@ class MainActivity : ComponentActivity() {
         pending =
             lifecycleScope.launch {
                 try {
-                    val input = org.json.JSONObject().put("Action", kind).put("ID", row.id)
-                    val response = submitMailAction(this@MainActivity, key, current, input)
-                    if (!response.optBoolean("OK")) throw RelayError(502)
+                    val revision = writeMessageFlag(key, current, row, kind)
                     if (turn != generation || session != current) return@launch
-                    withContext(Dispatchers.IO) { runCatching { vault.clearTemporary() } }
-                    if (turn != generation || session != current) return@launch
+                    if (revision != null) snapshot = revision
                     if (kind == "trash") {
                         snapshot = ""
                         actionsChanged = false
@@ -1131,14 +1207,24 @@ class MainActivity : ComponentActivity() {
                         )
                         announce("Moved to Gmail Trash")
                     } else {
-                        val updated = row.afterAction(kind)
                         actionsChanged = true
                         ui =
-                            ui.copy(
-                                detail = updated,
-                                rows = ui.rows.map { if (it.id == row.id) updated else it },
-                                busy = false,
-                            )
+                            if (kind == "read" || kind == "unread")
+                                ui.afterRead(
+                                        row.id,
+                                        kind == "read",
+                                        previous == "unread" || ui.folderUnreadOnly,
+                                    )
+                                    .copy(busy = false)
+                            else
+                                ui.copy(
+                                    detail = row.afterAction(kind),
+                                    rows =
+                                        ui.rows.map {
+                                            if (it.id == row.id) it.afterAction(kind) else it
+                                        },
+                                    busy = false,
+                                )
                         announce(
                             when (kind) {
                                 "important" -> "Marked important"
@@ -1163,6 +1249,33 @@ class MainActivity : ComponentActivity() {
         if (session.isEmpty()) return
         if (SystemClock.elapsedRealtime() >= expiry) {
             expired()
+            return
+        }
+        // Keep Back responsive. Serialize sibling fetches and explicit edits
+        // behind the read so that an immediate Mark unread always wins.
+        val writing = readSync
+        if (
+            writing?.isActive == true &&
+                kind in
+                    setOf(
+                        "open",
+                        "next",
+                        "previous",
+                        "save",
+                        "read",
+                        "unread",
+                        "important",
+                        "unimportant",
+                        "trash",
+                        "file",
+                        "extend",
+                    )
+        ) {
+            val turn = generation
+            lifecycleScope.launch {
+                writing.join()
+                if (turn == generation) action(kind, value)
+            }
             return
         }
         when (kind) {
@@ -1226,9 +1339,11 @@ class MainActivity : ComponentActivity() {
             "back" ->
                 when (ui.screen) {
                     "detail" -> {
-                        if (actionsChanged) {
+                        if (
+                            actionsChanged ||
+                                (ui.markingRead && (previous == "unread" || ui.folderUnreadOnly))
+                        ) {
                             actionsChanged = false
-                            snapshot = ""
                             load(
                                 previous,
                                 ui.query,

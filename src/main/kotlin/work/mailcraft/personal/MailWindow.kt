@@ -8,10 +8,55 @@ data class MailBatch(val start: Int, val count: Int, val next: Int)
 
 internal fun ReaderState.adjacentOffset(direction: Int): Int? =
     when {
-        direction > 0 && more -> batches.lastOrNull()?.next?.takeIf { it > 0 }
+        direction > 0 && more -> batches.lastOrNull()?.next
         direction < 0 && offset > 0 -> (offset - DeviceMail.PAGE).coerceAtLeast(0)
         else -> null
     }
+
+// Retain read messages in the open reader's sibling order until Back.
+// Unread pages shrink on the server as we read, so advance by the number
+// of matches still present, including zero if we read the entire first page.
+internal fun ReaderState.afterRead(id: String, read: Boolean, filtered: Boolean): ReaderState {
+    val index = rows.indexOfFirst { it.id == id }
+    if (index < 0) return this
+    val target = rows[index]
+    val delta =
+        when {
+            target.read == read -> 0
+            read -> 1
+            else -> -1
+        }
+    val kind = if (read) "read" else "unread"
+    var first = 0
+    return copy(
+        detail = detail?.let { if (it.id == id) it.afterAction(kind) else it },
+        rows = rows.map { if (it.id == id) it.afterAction(kind) else it },
+        folders =
+            folders.map { folder ->
+                val counts = folder.counts
+                if (folder.name != target.folder || counts == null) folder
+                else
+                    folder.copy(
+                        counts =
+                            FolderCounts(
+                                (counts.unread - delta).coerceAtLeast(0),
+                                (counts.read + delta).coerceAtLeast(0),
+                            )
+                    )
+            },
+        batches =
+            if (!filtered || delta == 0) batches
+            else
+                batches.mapIndexed { i, batch ->
+                    val start = if (index < first) batch.start - delta else batch.start
+                    first += batch.count
+                    val next =
+                        if (index < first && (i < batches.lastIndex || more)) batch.next - delta
+                        else batch.next
+                    batch.copy(start = start, next = next)
+                },
+    )
+}
 
 internal fun ReaderState.offsetFor(id: String): Int {
     var index = rows.indexOfFirst { it.id == id }

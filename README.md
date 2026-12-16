@@ -27,7 +27,7 @@ Use relay **v0.17.0** or newer for All Mail and on-demand sync. The app works wi
 
 ### Compose and manage mail
 
-Use the pencil for a new message. In an open message, the star and envelope are at the top. Reply, reply all, forward and move to Gmail Trash are within thumb reach at the bottom. Use Previous and Next to step through the list in reading order. On smaller screens with large text, arrows take their place. The star is private to MailCraft. The envelope and trash controls update Gmail. Saved offline copies stay on the phone until you remove them.
+Use the pencil for a new message. In an open message, the star and envelope are at the top. Reply, reply all, forward and move to Gmail Trash are within thumb reach at the bottom. Use Previous and Next to step through the list in reading order. On smaller screens with large text, arrows take their place. The star is private to MailCraft. Opening an unread message marks it read in Gmail. Tap the envelope to mark it unread again. List previews and copies opened from **Saved on device** leave Gmail unchanged. Delete moves mail to Gmail Trash. Saved offline copies stay on the phone until you remove them.
 
 These controls require relay **v0.20.0** or later. Connect Gmail sending from the web client first. The editor supports To, Cc, subject and plain text. Replies can include the original text. Forwards include the visible text without images or attachments.
 

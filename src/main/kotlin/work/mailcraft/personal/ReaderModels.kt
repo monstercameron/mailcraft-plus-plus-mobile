@@ -28,6 +28,7 @@ data class ReaderState(
     val canNext: Boolean = false,
     val canFile: Boolean = true,
     val busy: Boolean = false,
+    val markingRead: Boolean = false,
     val refreshing: Boolean = false,
     val notice: String = "",
     val folders: List<ReaderFolder> = emptyList(),

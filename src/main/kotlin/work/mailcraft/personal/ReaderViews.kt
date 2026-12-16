@@ -231,6 +231,7 @@ private fun ReaderTopBar(
                 val row = state.detail
                 when {
                     row == null -> "Unavailable"
+                    state.markingRead -> "Marking read…"
                     row.read -> "Read"
                     else -> "Unread"
                 }
@@ -319,7 +320,9 @@ private fun ReaderTopBar(
                         action("new", "")
                     }
                 if (state.screen == "detail" && state.canFile)
-                    state.detail?.let { MessageStateActions(it, palette, !state.busy, action) }
+                    state.detail?.let {
+                        MessageStateActions(it, palette, !state.busy && !state.markingRead, action)
+                    }
                 SettingsButton { action("settings", "") }
             }
 
