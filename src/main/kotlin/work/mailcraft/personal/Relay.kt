@@ -36,14 +36,18 @@ internal object Relay {
             c.instanceFollowRedirects = false
             c.useCaches = false
             c.connectTimeout = 10000
-            c.readTimeout = 20000
+            c.readTimeout = if (route == "action") 85000 else 20000
             c.doOutput = true
             c.requestMethod = "POST"
             c.setRequestProperty("Content-Type", "application/json")
             c.setRequestProperty("X-Personal-Mail", "1")
             c.setRequestProperty("Origin", origin)
             c.setRequestProperty("User-Agent", "MailCraft Android")
-            if (signature != null) c.setRequestProperty("X-Filing-Signature", signature)
+            if (signature != null)
+                c.setRequestProperty(
+                    if (route == "action") "X-Action-Signature" else "X-Filing-Signature",
+                    signature,
+                )
             if (publicKey != null) c.setRequestProperty("X-Reader-Key", publicKey)
             if (token.isNotEmpty()) c.setRequestProperty("Authorization", "Bearer $token")
             val data = json.toString().toByteArray()
@@ -53,7 +57,8 @@ internal object Relay {
             } finally {
                 data.fill(0)
             }
-            val expected = if (route == "page" || route == "filing") 200 else 204
+            val expected =
+                if (route == "page" || route == "filing" || route == "action") 200 else 204
             if (c.responseCode != expected) throw RelayError(c.responseCode)
             return read(c)
         } finally {
@@ -61,8 +66,19 @@ internal object Relay {
         }
     }
 
-    fun filing(token: String, input: JSONObject, signature: String? = null): JSONObject =
-        post("filing", token, input, signature = signature) { c ->
+    fun filing(token: String, input: JSONObject, signature: String? = null) =
+        response("filing", token, input, signature)
+
+    fun mailAction(token: String, input: JSONObject, signature: String? = null) =
+        response("action", token, input, signature)
+
+    private fun response(
+        route: String,
+        token: String,
+        input: JSONObject,
+        signature: String?,
+    ): JSONObject =
+        post(route, token, input, signature = signature) { c ->
             c.inputStream.use { stream ->
                 val bytes = stream.readNBytes(1024 * 1024 + 1)
                 if (bytes.size > 1024 * 1024) throw RelayError(413)

@@ -415,6 +415,45 @@ class ReaderTest {
     }
 
     @Test
+    fun messageControlsAndCompose() {
+        start()
+        signIn()
+        show(By.descContains("Revised vendor quote")).click()
+        show(By.desc("Remove importance").enabled(true)).click()
+        show(By.desc("Mark important").enabled(true)).click()
+        show(By.desc("Remove importance").enabled(true))
+        show(By.desc("Mark read").enabled(true)).click()
+        show(By.desc("Mark unread").enabled(true)).click()
+        show(By.desc("Mark read").enabled(true))
+        show(By.desc("Delete")).click()
+        show(By.text("Move to Gmail Trash?"))
+        show(By.text("Cancel")).click()
+        show(By.desc("Reply all")).click()
+        show(By.text("Re: Revised vendor quote"))
+        show(By.text("team@example.org"))
+        show(By.desc("Close draft")).click()
+        show(By.desc("Forward")).click()
+        show(By.text("Fwd: Revised vendor quote"))
+        show(By.textContains("Forwarded message"))
+        show(By.desc("Close draft")).click()
+        show(By.desc("Reply")).click()
+        show(By.text("team@example.org"))
+        show(By.text("Re: Revised vendor quote"))
+        val inputs = device.findObjects(By.clazz("android.widget.EditText"))
+        assertEquals(4, inputs.size)
+        inputs.last().text = "Thanks for the synthetic quote."
+        show(By.text("Send").enabled(true)).click()
+        show(By.desc("Reply"))
+        show(By.desc("Back")).click()
+        show(By.descContains("Revised vendor quote"))
+        show(By.desc("New message")).click()
+        show(By.text("New message"))
+        show(By.desc("Close draft")).click()
+        settings()
+        signOut()
+    }
+
+    @Test
     fun learnedFilingPreviewApplyAndUndo() {
         start()
         signIn()

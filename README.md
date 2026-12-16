@@ -25,6 +25,12 @@ Pull down at the top of a mail list to check Gmail. **All Mail** combines Inbox,
 
 Use relay **v0.17.0** or newer for All Mail and on-demand sync. The app works with one synced Gmail account. It uses the relay's `/reader/v1` API and pins its shared Rust libraries to [MailCraft++ v0.12.1](https://github.com/monstercameron/mailcraft-plus-plus/tree/v0.12.1). The app and server can have different release numbers. Use this repository for Android changes and the [server repository](https://github.com/monstercameron/mailcraft-plus-plus/tree/main/relay) for API changes.
 
+### Compose and manage mail
+
+Use the pencil for a new message. Open a live message to reply, reply all, forward, toggle importance, mark read or unread, or move it to Gmail Trash. The star is private to MailCraft. The envelope and trash controls update Gmail. Saved offline copies stay on the phone until you remove them.
+
+These controls require relay **v0.20.0** or later. Connect Gmail sending from the web client first. The editor supports To, Cc, subject and plain text. Replies can include the original text. Forwards include the visible text without images or attachments.
+
 ### Learned Filing
 
 With relay **v0.19.0** or later, long-press an Inbox message or tap **File similar** while reading. Choose a private category or keep the message in Inbox. Preview the sender, subject phrase or conversation before confirming. You can include other Inbox matches and remember the decision for new arrivals independently. Open **Folders → Learned Filing** to undo the latest batch or forget a future match.

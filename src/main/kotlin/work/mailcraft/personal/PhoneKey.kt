@@ -156,7 +156,13 @@ private constructor(val locked: Boolean, private val alias: String?, private val
             )
         }
 
-    suspend fun signFiling(activity: Activity, payload: String): String {
+    suspend fun signFiling(activity: Activity, payload: String) =
+        signRequest(activity, payload, "MailCraft filing v1")
+
+    suspend fun signMailAction(activity: Activity, payload: String) =
+        signRequest(activity, payload, "MailCraft action v1")
+
+    private suspend fun signRequest(activity: Activity, payload: String, domain: String): String {
         val op =
             withContext(Dispatchers.IO) {
                 Signature.getInstance("SHA256withECDSA").apply { initSign(pair.private) }
@@ -164,9 +170,7 @@ private constructor(val locked: Boolean, private val alias: String?, private val
         val signer = if (biometric) authorize(activity, op) else op
         return withContext(Dispatchers.IO) {
             signer.update(
-                listOf("MailCraft filing v1", BuildConfig.ORIGIN, id, payload)
-                    .joinToString("\n")
-                    .toByteArray()
+                listOf(domain, BuildConfig.ORIGIN, id, payload).joinToString("\n").toByteArray()
             )
             Base64.encodeToString(signer.sign(), Base64.NO_WRAP)
         }

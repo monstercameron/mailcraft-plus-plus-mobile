@@ -81,6 +81,8 @@ fun ReaderViews(state: ReaderState, action: (String, String) -> Unit) {
             modifier = Modifier.fillMaxSize().widthIn(max = 560.dp).background(palette.bgPaper)
         ) {
             ReaderTopBar(state = state, palette = palette, action = action)
+            if (isDetail && state.canFile)
+                state.detail?.let { MessageActions(it, palette, !state.busy, action) }
 
             AnimatedContent(
                 targetState = state.notice,
@@ -291,6 +293,15 @@ private fun ReaderTopBar(
                     )
                 }
 
+                if (state.screen != "detail")
+                    AccessibleIconAction(
+                        LineGlyph.Write,
+                        "New message",
+                        palette.accent,
+                        !state.busy,
+                    ) {
+                        action("new", "")
+                    }
                 SettingsButton { action("settings", "") }
             }
 

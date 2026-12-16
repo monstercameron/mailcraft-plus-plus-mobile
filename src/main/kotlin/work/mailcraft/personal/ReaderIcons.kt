@@ -64,6 +64,15 @@ internal enum class LineGlyph {
     Copy,
     Clock,
     Shield,
+    Write,
+    Reply,
+    ReplyAll,
+    Forward,
+    Star,
+    Starred,
+    Envelope,
+    OpenEnvelope,
+    Trash,
     ChevronRight,
     Close,
 }
@@ -110,6 +119,95 @@ internal fun GlyphIcon(glyph: LineGlyph, tint: Color, size: Dp) {
         fun pt(x: Float, y: Float) = Offset(w * (x / 24f), h * (y / 24f))
 
         when (glyph) {
+            LineGlyph.Write -> {
+                val pencil =
+                    Path().apply {
+                        moveTo(pt(3f, 21f).x, pt(3f, 21f).y)
+                        for (p in listOf(pt(4f, 16f), pt(17f, 3f), pt(21f, 7f), pt(8f, 20f))) {
+                            lineTo(p.x, p.y)
+                        }
+                        close()
+                    }
+                drawPath(pencil, tint, style = s)
+                drawLine(tint, pt(14f, 6f), pt(18f, 10f), s.width)
+            }
+            LineGlyph.Reply,
+            LineGlyph.ReplyAll,
+            LineGlyph.Forward -> {
+                fun x(v: Float) = w * (if (glyph == LineGlyph.Forward) 24f - v else v) / 24f
+                fun y(v: Float) = h * v / 24f
+                val shift = if (glyph == LineGlyph.ReplyAll) 4f else 0f
+                val path =
+                    Path().apply {
+                        moveTo(x(8f + shift), y(4f))
+                        lineTo(x(2f + shift), y(10f))
+                        lineTo(x(8f + shift), y(16f))
+                        moveTo(x(2f + shift), y(10f))
+                        lineTo(x(12f), y(10f))
+                        cubicTo(x(18f), y(10f), x(21f), y(13f), x(21f), y(20f))
+                        if (shift > 0f) {
+                            moveTo(x(6f), y(5f))
+                            lineTo(x(1f), y(10f))
+                            lineTo(x(6f), y(15f))
+                        }
+                    }
+                drawPath(path, tint, style = s)
+            }
+            LineGlyph.Star,
+            LineGlyph.Starred -> {
+                val star =
+                    Path().apply {
+                        for (i in 0..9) {
+                            val angle = i * Math.PI / 5
+                            val radius = if (i % 2 == 0) 10.5 else 5.3
+                            val p =
+                                pt(
+                                    12f + (radius * Math.sin(angle)).toFloat(),
+                                    12f - (radius * Math.cos(angle)).toFloat(),
+                                )
+                            if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y)
+                        }
+                        close()
+                    }
+                if (glyph == LineGlyph.Starred) drawPath(star, tint)
+                else drawPath(star, tint, style = s)
+            }
+            LineGlyph.Envelope,
+            LineGlyph.OpenEnvelope -> {
+                val open = glyph == LineGlyph.OpenEnvelope
+                val top = if (open) 9f else 5f
+                drawRoundRect(
+                    tint,
+                    pt(2f, top),
+                    Size(w * 20 / 24, h * (20 - top) / 24),
+                    CornerRadius(w * .08f),
+                    style = s,
+                )
+                drawLine(tint, pt(3f, top + 1f), pt(12f, 15f), s.width)
+                drawLine(tint, pt(21f, top + 1f), pt(12f, 15f), s.width)
+                if (open) {
+                    drawLine(tint, pt(3f, top), pt(12f, 2f), s.width)
+                    drawLine(tint, pt(21f, top), pt(12f, 2f), s.width)
+                }
+            }
+            LineGlyph.Trash -> {
+                drawLine(tint, pt(3f, 6f), pt(21f, 6f), s.width, StrokeCap.Round)
+                drawLine(tint, pt(9f, 3f), pt(15f, 3f), s.width, StrokeCap.Round)
+                drawRoundRect(
+                    tint,
+                    pt(6f, 6f),
+                    Size(w * .5f, h * 15 / 24),
+                    CornerRadius(w * .075f),
+                    style = s,
+                )
+                for (x in listOf(10f, 14f)) drawLine(
+                    tint,
+                    pt(x, 10f),
+                    pt(x, 17f),
+                    s.width,
+                    StrokeCap.Round,
+                )
+            }
             LineGlyph.Inbox -> {
                 val tray =
                     Path().apply {

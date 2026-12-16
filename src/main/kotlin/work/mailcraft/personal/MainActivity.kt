@@ -65,6 +65,9 @@ class MainActivity : ComponentActivity() {
     private var pending: Job? = null
     private var expiry = 0L
     private var watcher: Job? = null
+    private var composer by mutableStateOf<String?>(null)
+    private var deleting by mutableStateOf(false)
+    private var actionsChanged = false
     private var filingId by mutableStateOf<String?>(null)
     private var updateDialog by mutableStateOf(false)
     private var appearanceDialog by mutableStateOf(false)
@@ -274,6 +277,48 @@ class MainActivity : ComponentActivity() {
                             TextButton(onClick = { confirmRemove = false }) { Text("Cancel") }
                         },
                     )
+                if (deleting && session.isNotEmpty())
+                    ui.detail?.let { row ->
+                        AlertDialog(
+                            onDismissRequest = { deleting = false },
+                            title = { Text("Move to Gmail Trash?") },
+                            text = {
+                                Text(
+                                    row.subject.take(150) +
+                                        "\n\nThis removes the message from MailCraft and moves it to Gmail Trash." +
+                                        if (ui.saved) " Your saved device copy stays on this phone."
+                                        else ""
+                                )
+                            },
+                            confirmButton = {
+                                TextButton(
+                                    onClick = {
+                                        deleting = false
+                                        changeMessage("trash", row)
+                                    }
+                                ) {
+                                    Text("Move to Trash")
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { deleting = false }) { Text("Cancel") }
+                            },
+                        )
+                    }
+                composer?.let { modeName ->
+                    val key = phone
+                    if (key != null && session.isNotEmpty() && !checking)
+                        MailEditor(
+                            modeName,
+                            if (modeName == "new") null else ui.detail,
+                            session,
+                            key,
+                            this@MainActivity,
+                        ) { sent ->
+                            composer = null
+                            if (sent) announce("Message sent")
+                        }
+                }
                 filingId?.let { id ->
                     val key = phone
                     if (key != null && session.isNotBlank() && !checking) {
@@ -348,6 +393,7 @@ class MainActivity : ComponentActivity() {
                     if (ui.notice == "Connection interrupted. Retrying…") ui = ui.copy(notice = "")
                     if (
                         updated != null &&
+                            composer == null &&
                             filingId == null &&
                             !ui.busy &&
                             !settingsOpen &&
@@ -417,6 +463,9 @@ class MainActivity : ComponentActivity() {
     private fun hide(signOut: Boolean = false, notice: String = "") {
         dismissAnnouncement()
         watcher?.cancel()
+        composer = null
+        deleting = false
+        actionsChanged = false
         filingId = null
         authentication?.cancel()
         appearanceDialog = false
@@ -947,6 +996,61 @@ class MainActivity : ComponentActivity() {
             }
     }
 
+    private fun changeMessage(kind: String, row: MailRow) {
+        val current = session
+        val key = phone ?: return
+        if (ui.busy || row.id != ui.detail?.id || previous == "saved") return
+        val turn = ++generation
+        ui = ui.copy(busy = true, notice = "")
+        pending =
+            lifecycleScope.launch {
+                try {
+                    val input = org.json.JSONObject().put("Action", kind).put("ID", row.id)
+                    val response = submitMailAction(this@MainActivity, key, current, input)
+                    if (!response.optBoolean("OK")) throw RelayError(502)
+                    if (turn != generation || session != current) return@launch
+                    withContext(Dispatchers.IO) { runCatching { vault.clearTemporary() } }
+                    if (turn != generation || session != current) return@launch
+                    if (kind == "trash") {
+                        snapshot = ""
+                        actionsChanged = false
+                        load(
+                            previous,
+                            ui.query,
+                            ui.folder,
+                            unreadOnly = ui.folderUnreadOnly,
+                            force = true,
+                        )
+                        announce("Moved to Gmail Trash")
+                    } else {
+                        val updated = row.afterAction(kind)
+                        actionsChanged = true
+                        ui =
+                            ui.copy(
+                                detail = updated,
+                                rows = ui.rows.map { if (it.id == row.id) updated else it },
+                                busy = false,
+                            )
+                        announce(
+                            when (kind) {
+                                "important" -> "Marked important"
+                                "unimportant" -> "Removed importance"
+                                "read" -> "Marked read"
+                                else -> "Marked unread"
+                            }
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (turn == generation && current == session) {
+                        ui = ui.copy(busy = false, notice = actionError(e, false))
+                        if ((e as? RelayError)?.status == 401) reopen()
+                    }
+                }
+            }
+    }
+
     private fun action(kind: String, value: String) {
         if (session.isEmpty()) return
         if (SystemClock.elapsedRealtime() >= expiry) {
@@ -954,6 +1058,25 @@ class MainActivity : ComponentActivity() {
             return
         }
         when (kind) {
+            "new" -> if (!ui.busy) composer = kind
+            "reply",
+            "replyAll",
+            "forward",
+            "trash",
+            "read",
+            "unread",
+            "important",
+            "unimportant" -> {
+                val row = ui.detail ?: return
+                if (ui.busy || previous == "saved" || value != row.id) return
+                when (kind) {
+                    "trash" -> deleting = true
+                    "reply",
+                    "replyAll",
+                    "forward" -> composer = kind
+                    else -> changeMessage(kind, row)
+                }
+            }
             "file" ->
                 if (
                     !ui.busy &&
@@ -986,6 +1109,18 @@ class MainActivity : ComponentActivity() {
             "back" ->
                 when (ui.screen) {
                     "detail" -> {
+                        if (actionsChanged) {
+                            actionsChanged = false
+                            snapshot = ""
+                            load(
+                                previous,
+                                ui.query,
+                                ui.folder,
+                                unreadOnly = ui.folderUnreadOnly,
+                                force = true,
+                            )
+                            return
+                        }
                         generation++
                         pending?.cancel()
                         ui =

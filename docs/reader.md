@@ -58,4 +58,10 @@ The reader allows screenshots and screen recordings. Visible messages and verifi
 
 Choose **File similar** on an Inbox message. Preview up to five subjects and the total before applying. Use a phrase of three or more characters to narrow the results to a subset of the same sender. Each batch is limited to 500 messages. Thread matching needs message IDs. If the mailbox changes while reviewing a preview, reload and check the new results.
 
-Filing requires an enrolled phone on relay v0.19.0 or newer. The reader token cannot change mail by itself. Android signs the exact request with the enrolled key and requires biometric confirmation for biometric keys. The relay keeps corrections in its encrypted database. The reader cannot send, delete or edit Gmail messages. Independent background notifications have no filing access.
+Filing requires an enrolled phone on relay v0.19.0 or newer. The reader token cannot change mail by itself. Android signs the exact request with the enrolled key and requires biometric confirmation for biometric keys. The relay keeps corrections in its encrypted database. Independent background notifications have no filing or message access.
+
+## Writing and changing messages
+
+With v0.20.0 or newer on both sides, use the pencil on a mail list or the action row above an open message. The phone asks for the visible reply addresses and shows them for review. Reply all omits your account, duplicates and hidden recipients. A reply can include the original text. A forward contains the text shown by the reader. Neither includes files or inline images. Drafts live in the editor until you send or close it. Closing an edited draft asks before discarding. Locking the app or losing its process clears the draft.
+
+Mail actions use a separate request signed by the enrolled phone. The relay checks freshness and consumes each signed request once. If delivery is uncertain, check Gmail Sent before composing the same message again. Marking important updates MailCraft. Marking read or unread changes Gmail. Confirming Delete moves the message to Gmail Trash. A permanent saved copy can still be opened from Saved on device.
