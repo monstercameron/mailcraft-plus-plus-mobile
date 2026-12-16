@@ -33,9 +33,7 @@ internal fun FoldersContent(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 20.dp),
         ) {
-            item(key = "folders_head") {
-                ListSectionTitle(title = "PRIVATE FOLDERS", palette = palette)
-            }
+            item(key = "folders_head") { ListSectionTitle(title = "SHORTCUTS", palette = palette) }
 
             item(key = "all_mail") {
                 PlainListRow(
@@ -53,10 +51,10 @@ internal fun FoldersContent(
 
             item(key = "learned") {
                 PlainListRow(
-                    LineGlyph.Folder,
+                    LineGlyph.Star,
                     palette.accent,
                     "Learned Filing",
-                    "Manage matches or undo the last batch",
+                    "Manage or undo matches",
                     null,
                     true,
                     palette,
@@ -66,16 +64,19 @@ internal fun FoldersContent(
             }
             item(key = "saved_device") {
                 PlainListRow(
-                    LineGlyph.Folder,
+                    LineGlyph.Lock,
                     palette.accent,
                     "Saved on device",
-                    "Encrypted copies kept on this phone",
+                    "Encrypted on this phone",
                     null,
                     true,
                     palette,
                 ) {
                     action("tab", "saved")
                 }
+            }
+            item(key = "private_folders") {
+                ListSectionTitle(title = "PRIVATE FOLDERS", palette = palette)
             }
             if (state.folders.isEmpty()) {
                 item(key = "folders_empty") {
@@ -93,7 +94,9 @@ internal fun FoldersContent(
                     key = { idx, folder -> "fld_${idx}_${folder.name}" },
                 ) { _, folder ->
                     PlainListRow(
-                        glyph = LineGlyph.Folder,
+                        glyph =
+                            if (folder.name.equals("inbox", true)) LineGlyph.Inbox
+                            else LineGlyph.Folder,
                         glyphTint = palette.accent,
                         title = folder.name,
                         subtitle = folder.counts?.label,
@@ -194,7 +197,14 @@ internal fun FolderMessagesContent(
                     itemsIndexed(items = state.rows, key = { _, row -> row.id }) { _, row ->
                         ScheduleRailMailRow(
                             row = row,
-                            timing = computeRailTiming(row, today),
+                            timing =
+                                computeRailTiming(
+                                    row,
+                                    today,
+                                    chronological = state.screen == "all",
+                                ),
+                            chronological = state.screen == "all",
+                            currentFolder = if (state.screen == "folder") state.folder else "",
                             palette = palette,
                             onFile =
                                 if (

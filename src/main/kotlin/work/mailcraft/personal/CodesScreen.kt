@@ -97,6 +97,7 @@ internal fun RecentCodesBand(
                     .border(1.dp, palette.borderHairline, RoundedCornerShape(10.dp))
         ) {
             rows.forEachIndexed { idx, row ->
+                val checkExpiry = row.checkExpiry(nowSeconds)
                 Row(
                     modifier =
                         Modifier.fillMaxWidth()
@@ -116,18 +117,27 @@ internal fun RecentCodesBand(
                             text = row.sender.ifBlank { row.email },
                             style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
                             color = palette.inkPrimary,
-                            maxLines = 1,
+                            maxLines =
+                                if (
+                                    androidx.compose.ui.platform.LocalDensity.current.fontScale >
+                                        1.25f
+                                )
+                                    2
+                                else 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = formatAge(row.date, nowSeconds),
+                            text =
+                                formatAge(row.date, nowSeconds) +
+                                    if (checkExpiry) " · Check expiry" else "",
                             style =
                                 MaterialTheme.typography.bodySmall.copy(
                                     fontSize = 11.sp,
                                     fontFeatureSettings = "tnum",
                                 ),
-                            color = palette.inkMuted,
-                            maxLines = 1,
+                            color = if (checkExpiry) palette.urgentFg else palette.inkMuted,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
 
@@ -141,7 +151,7 @@ internal fun RecentCodesBand(
                                 letterSpacing = 1.sp,
                                 fontFeatureSettings = "tnum",
                             ),
-                        color = palette.accent,
+                        color = if (checkExpiry) palette.inkSecondary else palette.accent,
                         maxLines = 1,
                     )
 
@@ -163,10 +173,11 @@ internal fun RecentCodesBand(
 
 @Composable
 internal fun CopyCodePill(sender: String, palette: ReaderPalette, onCopy: () -> Unit) {
+    val compact = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.45f
     val labelTarget = sender.ifBlank { "message" }
     Box(
         modifier =
-            Modifier.sizeIn(minWidth = 68.dp, minHeight = 44.dp)
+            Modifier.sizeIn(minWidth = if (compact) 48.dp else 68.dp, minHeight = 48.dp)
                 .clickable(
                     role = Role.Button,
                     onClickLabel = "Copy verification code for $labelTarget",
@@ -187,13 +198,18 @@ internal fun CopyCodePill(sender: String, palette: ReaderPalette, onCopy: () -> 
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            GlyphIcon(glyph = LineGlyph.Copy, tint = palette.accent, size = 14.dp)
-            Text(
-                text = "Copy",
-                style = MaterialTheme.typography.labelMedium,
-                color = palette.accent,
-                maxLines = 1,
+            GlyphIcon(
+                glyph = LineGlyph.Copy,
+                tint = palette.accent,
+                size = if (compact) 19.dp else 14.dp,
             )
+            if (!compact)
+                Text(
+                    text = "Copy",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.accent,
+                    maxLines = 1,
+                )
         }
     }
 }
@@ -209,26 +225,26 @@ internal fun CodesContent(
     val codeRows = state.rows.filter { it.code.isNotBlank() }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier =
-                Modifier.fillMaxWidth()
-                    .background(palette.bgSurfaceSubtle)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
+        if (state.lockEnabled)
             Row(
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .background(palette.bgSurfaceSubtle)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                GlyphIcon(glyph = LineGlyph.Shield, tint = palette.inkMuted, size = 15.dp)
-                Text(
-                    text = "ON-DEVICE CODES · QUICK COPY",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.inkMuted,
-                )
-            }
-            if (state.lockEnabled)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    GlyphIcon(glyph = LineGlyph.Shield, tint = palette.inkMuted, size = 15.dp)
+                    Text(
+                        text = "On-device codes",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.inkMuted,
+                    )
+                }
                 Text(
                     text = "Lock now",
                     style = MaterialTheme.typography.labelMedium,
@@ -238,7 +254,7 @@ internal fun CodesContent(
                             .clickable(role = Role.Button) { action("lockNow", "") }
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
-        }
+            }
         HorizontalDivider(thickness = 1.dp, color = palette.borderHairline)
 
         if ((state.busy || (state.more && state.retryEdge == 0)) && codeRows.isEmpty()) {
@@ -285,6 +301,12 @@ internal fun CodesContent(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                if (row.checkExpiry(nowSeconds))
+                                    Text(
+                                        "Check expiry",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.urgentFg,
+                                    )
                             }
 
                             Box(
@@ -326,7 +348,9 @@ internal fun CodesContent(
                                         letterSpacing = 2.sp,
                                         fontFeatureSettings = "tnum",
                                     ),
-                                color = palette.accent,
+                                color =
+                                    if (row.checkExpiry(nowSeconds)) palette.inkSecondary
+                                    else palette.accent,
                                 maxLines = 1,
                             )
 
@@ -340,7 +364,7 @@ internal fun CodesContent(
                                         PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                 ) {
                                     Text(
-                                        text = "Email",
+                                        text = "Open",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = palette.inkSecondary,
                                     )

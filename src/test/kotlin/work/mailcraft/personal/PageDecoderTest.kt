@@ -74,6 +74,30 @@ class PageDecoderTest {
     }
 
     @Test
+    fun chronologicalViewAlwaysUsesReceiptDate() {
+        val today = LocalDate.of(2028, 2, 28)
+        val row = decodePage(header + record("2028-02-29")).rows.single()
+        val received = computeRailTiming(row, today, chronological = true)
+        assertEquals(DeadlineUrgency.None, received.urgency)
+        assertEquals(currentCalendarDay(row.date).year.toString(), received.secondaryLabel)
+        assertEquals("Due tomorrow · Feb 29", computeRailTiming(row, today).detailBannerText)
+    }
+
+    @Test
+    fun codeLifetimeHintRequiresExplicitDuration() {
+        fun check(message: String, age: Long) =
+            decodePage(header + record().also { it[4] = message })
+                .rows
+                .single()
+                .checkExpiry(123L + age)
+        assertFalse(check("Sign in", 3600))
+        assertFalse(check("Expires in 5 minutes", 299))
+        assertTrue(check("Expires in 5 minutes", 300))
+        assertTrue(check("This code is valid for five minutes.", 960))
+        assertFalse(check("Valid for five hours", 3600))
+    }
+
+    @Test
     fun handlesLeapDaysAndInvalidDeadlines() {
         val today = LocalDate.of(2028, 2, 28)
         fun timing(due: String) =

@@ -11,6 +11,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -22,6 +24,31 @@ import kotlinx.coroutines.*
 import org.json.JSONObject
 
 @Composable
+internal fun MessageStateActions(
+    row: MailRow,
+    palette: ReaderPalette,
+    enabled: Boolean,
+    action: (String, String) -> Unit,
+) {
+    AccessibleIconAction(
+        if (row.important) LineGlyph.Starred else LineGlyph.Star,
+        if (row.important) "Remove importance" else "Mark important",
+        if (row.important) palette.urgentFg else palette.inkPrimary,
+        enabled,
+    ) {
+        action(if (row.important) "unimportant" else "important", row.id)
+    }
+    AccessibleIconAction(
+        if (row.read) LineGlyph.Envelope else LineGlyph.OpenEnvelope,
+        if (row.read) "Mark unread" else "Mark read",
+        palette.inkPrimary,
+        enabled,
+    ) {
+        action(if (row.read) "unread" else "read", row.id)
+    }
+}
+
+@Composable
 internal fun MessageActions(
     row: MailRow,
     palette: ReaderPalette,
@@ -31,12 +58,26 @@ internal fun MessageActions(
     Surface(color = palette.bgPaper) {
         Column {
             Row(
-                Modifier.fillMaxWidth().height(48.dp),
+                Modifier.fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                    .heightIn(min = 48.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AccessibleIconAction(LineGlyph.Reply, "Reply", palette.inkPrimary, enabled) {
-                    action("reply", row.id)
+                Button(
+                    modifier = Modifier.semantics { contentDescription = "Reply" },
+                    enabled = enabled,
+                    onClick = { action("reply", row.id) },
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = palette.accent,
+                            contentColor = palette.accentOn,
+                        ),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                ) {
+                    GlyphIcon(LineGlyph.Reply, LocalContentColor.current, 19.dp)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Reply")
                 }
                 AccessibleIconAction(LineGlyph.ReplyAll, "Reply all", palette.inkPrimary, enabled) {
                     action("replyAll", row.id)
@@ -44,23 +85,13 @@ internal fun MessageActions(
                 AccessibleIconAction(LineGlyph.Forward, "Forward", palette.inkPrimary, enabled) {
                     action("forward", row.id)
                 }
+                VerticalDivider(Modifier.height(22.dp), color = palette.borderStrong)
                 AccessibleIconAction(
-                    if (row.important) LineGlyph.Starred else LineGlyph.Star,
-                    if (row.important) "Remove importance" else "Mark important",
-                    if (row.important) palette.urgentFg else palette.inkPrimary,
+                    LineGlyph.Trash,
+                    "Delete",
+                    MaterialTheme.colorScheme.error,
                     enabled,
                 ) {
-                    action(if (row.important) "unimportant" else "important", row.id)
-                }
-                AccessibleIconAction(
-                    if (row.read) LineGlyph.Envelope else LineGlyph.OpenEnvelope,
-                    if (row.read) "Mark unread" else "Mark read",
-                    palette.inkPrimary,
-                    enabled,
-                ) {
-                    action(if (row.read) "unread" else "read", row.id)
-                }
-                AccessibleIconAction(LineGlyph.Trash, "Delete", palette.inkPrimary, enabled) {
                     action("trash", row.id)
                 }
             }
@@ -171,6 +202,7 @@ internal fun MailEditor(
     val replying = kind == "reply" || kind == "replyAll"
     var from by remember { mutableStateOf("") }
     var to by remember { mutableStateOf("") }
+    var showCc by remember { mutableStateOf(kind == "replyAll") }
     var cc by remember { mutableStateOf("") }
     var subject by remember { mutableStateOf(subjectFor(kind, row?.subject.orEmpty())) }
     var body by remember {
@@ -256,7 +288,7 @@ internal fun MailEditor(
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.safeDrawingPadding().imePadding()) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                    Modifier.fillMaxWidth().padding(start = 6.dp, end = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     AccessibleIconAction(
@@ -297,7 +329,7 @@ internal fun MailEditor(
                         .weight(1f)
                         .verticalScroll(rememberScrollState())
                         .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     if (from.isNotEmpty())
                         Text("From  $from", style = MaterialTheme.typography.bodySmall)
@@ -310,19 +342,31 @@ internal fun MailEditor(
                         enabled = ready && !busy,
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("To") },
+                        trailingIcon =
+                            if (!showCc && cc.isEmpty()) {
+                                {
+                                    TextButton(
+                                        onClick = { showCc = true },
+                                        enabled = ready && !busy,
+                                    ) {
+                                        Text("Add Cc")
+                                    }
+                                }
+                            } else null,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                     )
-                    OutlinedTextField(
-                        value = cc,
-                        onValueChange = {
-                            cc = it
-                            edited = true
-                        },
-                        enabled = ready && !busy,
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Cc") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                    )
+                    if (showCc || cc.isNotEmpty())
+                        OutlinedTextField(
+                            value = cc,
+                            onValueChange = {
+                                cc = it
+                                edited = true
+                            },
+                            enabled = ready && !busy,
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Cc") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        )
                     OutlinedTextField(
                         value = subject,
                         onValueChange = {
@@ -348,7 +392,7 @@ internal fun MailEditor(
                         enabled = !busy,
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Message") },
-                        minLines = 7,
+                        minLines = 5,
                         keyboardOptions =
                             KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     )

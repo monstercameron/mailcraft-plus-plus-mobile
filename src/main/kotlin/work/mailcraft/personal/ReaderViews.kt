@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -66,7 +67,13 @@ internal fun Appearance.glyph() =
 @Composable
 fun ReaderViews(state: ReaderState, action: (String, String) -> Unit) {
     val palette = paletteFor(LocalAppearance.current.isDark())
-    val nowSeconds = System.currentTimeMillis() / 1000L
+    val nowSeconds by
+        androidx.compose.runtime.produceState(System.currentTimeMillis() / 1000L) {
+            while (true) {
+                kotlinx.coroutines.delay(30_000)
+                value = System.currentTimeMillis() / 1000L
+            }
+        }
     val today = currentCalendarDay(nowSeconds)
     val isDetail = state.screen == "detail"
     val positions = remember { ListPositions() }
@@ -81,8 +88,6 @@ fun ReaderViews(state: ReaderState, action: (String, String) -> Unit) {
             modifier = Modifier.fillMaxSize().widthIn(max = 560.dp).background(palette.bgPaper)
         ) {
             ReaderTopBar(state = state, palette = palette, action = action)
-            if (isDetail && state.canFile)
-                state.detail?.let { MessageActions(it, palette, !state.busy, action) }
 
             AnimatedContent(
                 targetState = state.notice,
@@ -218,6 +223,7 @@ private fun ReaderTopBar(
             "important" -> "MailCraft++"
             else -> "MailCraft++"
         }
+    val count = state.rows.size.toString() + if (state.more || state.offset > 0) "+" else ""
     val subtitle =
         when {
             state.busy -> "Updating…"
@@ -226,7 +232,7 @@ private fun ReaderTopBar(
                 when {
                     row == null -> "Unavailable"
                     row.read -> "Read"
-                    else -> "Unread · Peek"
+                    else -> "Unread"
                 }
             }
             state.screen == "folder" ->
@@ -237,14 +243,13 @@ private fun ReaderTopBar(
                 if (codeCount == 1) "1 recent code" else "$codeCount recent codes"
             }
             state.screen == "search" ->
-                if (state.query.isBlank()) "Mail, deadlines & codes"
-                else "${state.rows.size} results"
+                if (state.query.isBlank()) "Mail, deadlines & codes" else "$count results"
             state.screen == "saved" -> "Encrypted on this phone"
             state.screen == "all" -> "Newest first"
             state.screen == "folders" -> "${state.folders.size} folders"
-            state.screen == "unread" -> "${state.rows.size} unread"
-            state.screen == "important" -> "${state.rows.size} important"
-            else -> "${state.rows.size} in Inbox"
+            state.screen == "unread" -> "$count unread"
+            state.screen == "important" -> "$count important"
+            else -> "$count in Inbox"
         }
 
     Surface(color = palette.bgPaper, modifier = Modifier.fillMaxWidth()) {
@@ -252,7 +257,7 @@ private fun ReaderTopBar(
             Row(
                 modifier =
                     Modifier.fillMaxWidth()
-                        .height(56.dp)
+                        .sizeIn(minHeight = 56.dp)
                         .padding(start = if (showBack) 4.dp else 14.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -313,6 +318,8 @@ private fun ReaderTopBar(
                     ) {
                         action("new", "")
                     }
+                if (state.screen == "detail" && state.canFile)
+                    state.detail?.let { MessageStateActions(it, palette, !state.busy, action) }
                 SettingsButton { action("settings", "") }
             }
 
@@ -473,28 +480,54 @@ private fun MessageNavigation(
     Surface(color = palette.bgSurface) {
         Column(Modifier.navigationBarsPadding()) {
             HorizontalDivider(thickness = 1.dp, color = palette.borderHairline)
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                androidx.compose.material3.TextButton(
-                    enabled = !state.busy && state.canPrevious,
-                    onClick = { action("previous", "") },
+            if (state.canFile)
+                state.detail?.let { MessageActions(it, palette, !state.busy, action) }
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val compact =
+                    maxWidth < 240.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text("Previous")
-                }
-                androidx.compose.material3.TextButton(
-                    enabled = !state.busy && state.detail != null,
-                    onClick = { action("save", "") },
-                ) {
-                    Text(if (state.saved) "Saved \u2713" else "Save to device")
-                }
-                androidx.compose.material3.TextButton(
-                    enabled = !state.busy && state.canNext,
-                    onClick = { action("next", "") },
-                ) {
-                    Text("Next")
+                    androidx.compose.material3.TextButton(
+                        enabled = !state.busy && state.canPrevious,
+                        onClick = { action("previous", "") },
+                    ) {
+                        if (compact)
+                            Box(
+                                Modifier.graphicsLayer { rotationZ = 180f }
+                                    .semantics { contentDescription = "Previous" }
+                            ) {
+                                GlyphIcon(
+                                    LineGlyph.ChevronRight,
+                                    androidx.compose.material3.LocalContentColor.current,
+                                    24.dp,
+                                )
+                            }
+                        else Text("Previous")
+                    }
+                    androidx.compose.material3.TextButton(
+                        modifier = Modifier.weight(1f, fill = false),
+                        enabled = !state.busy && state.detail != null,
+                        onClick = { action("save", "") },
+                    ) {
+                        Text(if (state.saved) "Saved \u2713" else "Save to device")
+                    }
+                    androidx.compose.material3.TextButton(
+                        enabled = !state.busy && state.canNext,
+                        onClick = { action("next", "") },
+                    ) {
+                        if (compact)
+                            Box(Modifier.semantics { contentDescription = "Next" }) {
+                                GlyphIcon(
+                                    LineGlyph.ChevronRight,
+                                    androidx.compose.material3.LocalContentColor.current,
+                                    24.dp,
+                                )
+                            }
+                        else Text("Next")
+                    }
                 }
             }
         }

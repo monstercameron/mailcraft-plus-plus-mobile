@@ -38,45 +38,57 @@ private fun parseIsoDate(iso: String): LocalDate? {
 private fun formatMonthDay(d: LocalDate): String =
     "${MonthShortNames[d.monthValue - 1]} ${d.dayOfMonth}"
 
-internal fun computeRailTiming(row: MailRow, today: CalendarDay): RailTiming {
+internal fun computeRailTiming(
+    row: MailRow,
+    today: CalendarDay,
+    chronological: Boolean = false,
+): RailTiming {
+    if (chronological) return receivedTiming(row, today)
     val parsedDue = parseIsoDate(row.due)
     if (parsedDue != null) {
         val delta = (parsedDue.toEpochDay() - today.toEpochDay()).toInt()
         val shortDate = formatMonthDay(parsedDue)
+        val fullDate =
+            if (today.year == parsedDue.year) shortDate else "$shortDate, ${parsedDue.year}"
         return when {
             delta < 0 ->
                 RailTiming(
                     primaryLabel = shortDate,
                     secondaryLabel = "OVERDUE",
                     urgency = DeadlineUrgency.Urgent,
-                    detailBannerText = "Overdue · ${row.due}",
+                    detailBannerText = "Overdue · $fullDate",
                 )
             delta == 0 ->
                 RailTiming(
                     primaryLabel = "Today",
-                    secondaryLabel = "DUE",
+                    secondaryLabel = "",
                     urgency = DeadlineUrgency.Urgent,
-                    detailBannerText = "Due today · ${row.due}",
+                    detailBannerText = "Due today · $fullDate",
                 )
             delta == 1 ->
                 RailTiming(
                     primaryLabel = "Tomorrow",
-                    secondaryLabel = "1D LEFT",
+                    secondaryLabel = "",
                     urgency = DeadlineUrgency.Urgent,
-                    detailBannerText = "Due tomorrow · ${row.due}",
+                    detailBannerText = "Due tomorrow · $fullDate",
                 )
             else ->
                 RailTiming(
                     primaryLabel = shortDate,
                     secondaryLabel = if (delta <= 14) "${delta}D" else "DUE",
                     urgency = DeadlineUrgency.Scheduled,
-                    detailBannerText = "Scheduled · ${row.due}",
+                    detailBannerText = "Scheduled · $fullDate",
                 )
         }
     }
 
+    return receivedTiming(row, today)
+}
+
+private fun receivedTiming(row: MailRow, today: CalendarDay): RailTiming {
     val receivedLabel = formatRailDate(row.date, today)
-    val secondary = if (row.code.isNotBlank()) "CODE" else ""
+    val year = if (row.date > 0L) currentCalendarDay(row.date).year else today.year
+    val secondary = if (year != today.year) year.toString() else ""
     return RailTiming(
         primaryLabel = receivedLabel,
         secondaryLabel = secondary,
@@ -98,7 +110,7 @@ private fun formatRailDate(unixSeconds: Long, today: CalendarDay): String {
         return "${twoDigits(hour)}:${twoDigits(minute)}"
     }
     val monthName = MonthShortNames.getOrElse(month - 1) { "Jan" }
-    return if (year == today.year) "$monthName $day" else "$monthName ${year % 100}"
+    return "$monthName $day"
 }
 
 internal fun formatDetailDate(unixSeconds: Long): String {
@@ -122,6 +134,36 @@ internal fun formatAge(unixSeconds: Long, nowSeconds: Long): String {
         diff < 86400L -> "${diff / 3600L}h ago"
         else -> "${diff / 86400L}d ago"
     }
+}
+
+private val validityMinutes =
+    Regex(
+        """\b(?:valid for|expires? in|within)\s+(\d{1,3}|one|two|three|four|five|ten|fifteen|twenty|thirty|sixty)\s+min(?:ute)?s?\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
+private val minuteWords =
+    mapOf(
+        "one" to 1,
+        "two" to 2,
+        "three" to 3,
+        "four" to 4,
+        "five" to 5,
+        "ten" to 10,
+        "fifteen" to 15,
+        "twenty" to 20,
+        "thirty" to 30,
+        "sixty" to 60,
+    )
+
+// The sender's actual expiry is unknown. Never block copying or estimate a default lifetime.
+internal fun MailRow.checkExpiry(nowSeconds: Long): Boolean {
+    if (date <= 0 || code.isBlank() || excluded) return false
+    val duration =
+        validityMinutes.find(preview) ?: validityMinutes.find(body.take(512)) ?: return false
+    val value = duration.groupValues[1].lowercase()
+    val minutes = value.toIntOrNull() ?: minuteWords[value] ?: return false
+    return minutes > 0 && nowSeconds - date >= 60L * minutes
 }
 
 internal fun formatCodeForDisplay(raw: String): String {

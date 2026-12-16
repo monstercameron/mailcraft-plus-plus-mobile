@@ -243,7 +243,7 @@ class ReaderTest {
         assertFalse(device.hasObject(By.descContains("Workshop notes 7")))
         show(By.text("3 unread · 39 read"))
         show(By.descContains("Revised vendor quote")).click()
-        show(By.text("SUMMARY"))
+        show(By.text("AI summary"))
         show(By.desc("Back")).click()
         show(unread)
         assertFalse(device.hasObject(By.descContains("Workshop notes 7")))
@@ -463,6 +463,9 @@ class ReaderTest {
         show(By.desc("Reply")).click()
         show(By.text("team@example.org"))
         show(By.text("Re: Revised vendor quote"))
+        assertEquals(3, device.findObjects(By.clazz("android.widget.EditText")).size)
+        show(By.text("Add Cc")).click()
+        show(By.text("Cc"))
         val inputs = device.findObjects(By.clazz("android.widget.EditText"))
         assertEquals(4, inputs.size)
         inputs.last().text = "Thanks for the synthetic quote."
@@ -514,7 +517,7 @@ class ReaderTest {
         show(By.text("1 important"))
         device.waitForIdle()
         show(By.descContains("Revised vendor quote")).click()
-        show(By.text("SUMMARY"))
+        show(By.text("AI summary"))
         show(By.textContains("Confirm the budget"))
         show(By.textContains("Please review the revised invoice"))
         show(By.desc("Back")).click()
@@ -569,13 +572,13 @@ class ReaderTest {
         assertTrue(PhoneKey.remembered(context))
         assertFalse(PhoneKey.lockEnabled(context))
         show(By.descContains("Revised vendor quote")).click()
-        show(By.text("SUMMARY"))
+        show(By.text("AI summary"))
         settings()
-        assertFalse(device.hasObject(By.text("SUMMARY")))
+        assertFalse(device.hasObject(By.text("AI summary")))
         device.pressBack()
-        show(By.text("SUMMARY"))
+        show(By.text("AI summary"))
         device.pressHome()
-        device.wait(Until.gone(By.text("SUMMARY")), 5000)
+        device.wait(Until.gone(By.text("AI summary")), 5000)
         val recent =
             context.getSystemService(android.app.ActivityManager::class.java)!!.appTasks.first {
                 it.taskInfo?.taskId == task
@@ -586,7 +589,7 @@ class ReaderTest {
                 Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS,
         )
         recent.moveToFront()
-        show(By.text("SUMMARY"))
+        show(By.text("AI summary"))
         inst.startActivitySync(
             Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)

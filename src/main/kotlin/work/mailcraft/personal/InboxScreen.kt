@@ -10,11 +10,11 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -45,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -61,7 +61,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val ScheduleRailWidth = 68.dp
+private val scheduleRailWidth
+    @Composable get() = 16.dp + 54.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.45f)
 
 @Composable
 internal fun InboxListContent(
@@ -105,11 +106,12 @@ private fun InboxRows(
         return
     }
     val activeFilter = state.screen
+    val compact = LocalDensity.current.fontScale >= 1.25f
     val recentCodes =
         if (activeFilter == "inbox") {
             state.rows
                 .filter { it.code.isNotBlank() && nowSeconds - it.date in -300L..3600L }
-                .take(2)
+                .take(if (compact) 1 else 2)
         } else {
             emptyList()
         }
@@ -222,10 +224,10 @@ private fun InboxRows(
             if (calmRows.isNotEmpty()) {
                 item(key = "sec_calm") {
                     RailSectionHeader(
-                        railLabel = "RECV",
+                        railLabel = "TIME",
                         title =
                             if (urgentRows.isEmpty() && priorityRows.isEmpty()) "MESSAGES"
-                            else "EARLIER",
+                            else "OTHER MAIL",
                         count = calmRows.size,
                         isUrgent = false,
                         palette = palette,
@@ -258,56 +260,51 @@ private fun FilterSegmentedStrip(
     palette: ReaderPalette,
     action: (String, String) -> Unit,
 ) {
-    Row(
-        modifier =
-            Modifier.fillMaxWidth()
-                .background(palette.bgPaper)
-                .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Row(
-            modifier =
-                Modifier.weight(1f, fill = false)
-                    .horizontalScroll(rememberScrollState())
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(palette.bgSurfaceSubtle)
-                    .border(1.dp, palette.borderHairline, RoundedCornerShape(999.dp))
-                    .padding(2.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            FilterSegmentPill(
-                label = "Inbox",
-                selected = activeFilter == "inbox",
-                palette = palette,
-                onClick = { action("tab", "inbox") },
-            )
-            FilterSegmentPill(
-                label = "Unread",
-                selected = activeFilter == "unread",
-                palette = palette,
-                onClick = { action("tab", "unread") },
-            )
-            FilterSegmentPill(
-                label = "Important",
-                selected = activeFilter == "important",
-                palette = palette,
-                onClick = { action("tab", "important") },
-            )
-            FilterSegmentPill(
-                label = "All Mail",
-                selected = activeFilter == "all",
-                palette = palette,
-                onClick = { action("tab", "all") },
-            )
-        }
-
-        AccessibleIconAction(
-            glyph = LineGlyph.Search,
-            contentDescription = "Search mail and codes",
-            tint = palette.inkSecondary,
-            onClick = { action("tab", "search") },
+    val tabs =
+        listOf(
+            "inbox" to "Inbox",
+            "unread" to "Unread",
+            "important" to "Important",
+            "all" to "All Mail",
         )
+    BoxWithConstraints(
+        Modifier.fillMaxWidth()
+            .background(palette.bgPaper)
+            .padding(horizontal = 9.dp, vertical = 5.dp)
+    ) {
+        val perRow = if (maxWidth < 227.dp * LocalDensity.current.fontScale) 2 else 4
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            tabs.chunked(perRow).forEach { group ->
+                val shape = RoundedCornerShape(999.dp)
+                Row(
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .clip(shape)
+                            .background(palette.bgSurfaceSubtle)
+                            .border(1.dp, palette.borderHairline, shape)
+                            .padding(2.dp)
+                ) {
+                    group.forEach { (key, label) ->
+                        val space =
+                            if (perRow == 2) 1f
+                            else
+                                when (key) {
+                                    "inbox" -> .81f
+                                    "important" -> 1.25f
+                                    else -> 1f
+                                }
+                        FilterSegmentPill(
+                            label,
+                            key == activeFilter,
+                            palette,
+                            modifier = Modifier.weight(space),
+                        ) {
+                            action("tab", key)
+                        }
+                    }
+                }
+            }
+        }
     }
     HorizontalDivider(thickness = 1.dp, color = palette.borderHairline)
 }
@@ -336,11 +333,11 @@ internal fun FilterSegmentPill(
     Box(
         modifier =
             modifier
-                .sizeIn(minHeight = 36.dp)
+                .sizeIn(minHeight = 42.dp)
                 .clip(RoundedCornerShape(999.dp))
                 .background(fill)
                 .selectable(selected = selected, role = role, onClick = onClick)
-                .padding(horizontal = 9.dp, vertical = 8.dp),
+                .padding(horizontal = 2.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -364,7 +361,7 @@ private fun RailSectionHeader(
     isUrgent: Boolean,
     palette: ReaderPalette,
 ) {
-    val stackRail = LocalDensity.current.fontScale >= 1.3f
+    val stackRail = LocalDensity.current.fontScale > 1.45f
 
     Row(
         modifier =
@@ -377,7 +374,7 @@ private fun RailSectionHeader(
         if (!stackRail) {
             Box(
                 modifier =
-                    Modifier.width(ScheduleRailWidth)
+                    Modifier.width(scheduleRailWidth)
                         .fillMaxHeight()
                         .padding(end = 9.dp, top = 5.dp, bottom = 5.dp),
                 contentAlignment = Alignment.CenterEnd,
@@ -399,6 +396,7 @@ private fun RailSectionHeader(
         ) {
             Text(
                 text = title,
+                modifier = Modifier.weight(1f).padding(end = 4.dp),
                 style = MaterialTheme.typography.labelSmall,
                 color = if (isUrgent) palette.urgentFg else palette.inkMuted,
                 maxLines = 1,
@@ -419,12 +417,17 @@ internal fun ScheduleRailMailRow(
     row: MailRow,
     timing: RailTiming,
     palette: ReaderPalette,
+    currentFolder: String = "",
+    chronological: Boolean = false,
     onFile: (() -> Unit)? = null,
     onOpen: () -> Unit,
 ) {
+    val railWidth =
+        if (chronological) 16.dp + 36.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.45f)
+        else scheduleRailWidth
     val isUrgent = timing.urgency == DeadlineUrgency.Urgent
     val isScheduled = timing.urgency == DeadlineUrgency.Scheduled
-    val stackRail = LocalDensity.current.fontScale >= 1.3f
+    val stackRail = LocalDensity.current.fontScale > 1.45f
 
     val rowBackground =
         when {
@@ -451,7 +454,8 @@ internal fun ScheduleRailMailRow(
             row.summary.isNotBlank() -> row.summary
             else -> row.body.lineSequence().firstOrNull().orEmpty()
         }
-    val primaryTag = row.categories.firstOrNull { it.isNotBlank() }.orEmpty()
+    val primaryTag =
+        row.categories.firstOrNull { it.isNotBlank() && !it.equals(currentFolder, true) }.orEmpty()
 
     val spokenSummary = buildString {
         if (isUrgent) append("Urgent deadline ${timing.primaryLabel}. ")
@@ -492,8 +496,19 @@ internal fun ScheduleRailMailRow(
     ) {
         if (stackRail) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .drawBehind {
+                            val x = 12.5.dp.toPx()
+                            drawLine(
+                                spineColor,
+                                Offset(x, 0f),
+                                Offset(x, size.height),
+                                spineWidth.toPx(),
+                            )
+                        }
+                        .padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -522,21 +537,24 @@ internal fun ScheduleRailMailRow(
                         color = timeColor,
                     )
                 }
-                RowMessageBody(
-                    row = row,
-                    previewText = previewText,
-                    primaryTag = primaryTag,
-                    palette = palette,
-                )
+                Column(Modifier.padding(start = 15.dp)) {
+                    RowMessageBody(
+                        row = row,
+                        previewText = previewText,
+                        primaryTag = primaryTag,
+                        urgent = isUrgent,
+                        palette = palette,
+                    )
+                }
             }
         } else {
             Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                 Box(
                     modifier =
-                        Modifier.width(ScheduleRailWidth)
+                        Modifier.width(railWidth)
                             .fillMaxHeight()
                             .background(railBackground)
-                            .padding(start = 6.dp, end = 10.dp, top = 11.dp, bottom = 11.dp)
+                            .padding(start = 3.dp, end = 10.dp, top = 10.dp, bottom = 9.dp)
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -574,7 +592,10 @@ internal fun ScheduleRailMailRow(
                     modifier = Modifier.width(spineWidth).fillMaxHeight().background(spineColor),
                     contentAlignment = Alignment.TopCenter,
                 ) {
-                    Box(modifier = Modifier.padding(top = 14.dp)) {
+                    Box(
+                        modifier =
+                            Modifier.padding(top = 4.5.dp + 9.5.dp * LocalDensity.current.fontScale)
+                    ) {
                         RailStatusDot(
                             isUrgent = isUrgent,
                             isScheduled = isScheduled,
@@ -585,12 +606,13 @@ internal fun ScheduleRailMailRow(
                 }
 
                 Column(
-                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp)
+                    modifier = Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 8.dp)
                 ) {
                     RowMessageBody(
                         row = row,
                         previewText = previewText,
                         primaryTag = primaryTag,
+                        urgent = isUrgent,
                         palette = palette,
                     )
                 }
@@ -623,12 +645,14 @@ private fun RailStatusDot(
                 )
             }
             isUnread -> {
-                drawCircle(color = palette.accent, radius = 3.2.dp.toPx(), center = center)
+                drawCircle(color = palette.accent, radius = 3.9.dp.toPx(), center = center)
             }
             else -> {
+                drawCircle(color = palette.bgPaper, radius = 3.dp.toPx(), center = center)
                 drawCircle(
-                    color = palette.borderRail.copy(alpha = 0.65f),
-                    radius = 2.4.dp.toPx(),
+                    color = palette.inkMuted,
+                    style = Stroke(width = 1.25.dp.toPx()),
+                    radius = 2.8.dp.toPx(),
                     center = center,
                 )
             }
@@ -641,6 +665,7 @@ private fun RowMessageBody(
     row: MailRow,
     previewText: String,
     primaryTag: String,
+    urgent: Boolean,
     palette: ReaderPalette,
 ) {
     Row(
@@ -685,7 +710,7 @@ private fun RowMessageBody(
                 fontWeight = if (!row.read) FontWeight.SemiBold else FontWeight.Normal,
             ),
         color = palette.inkPrimary,
-        maxLines = 1,
+        maxLines = if (urgent && LocalDensity.current.fontScale >= 1.15f) 2 else 1,
         overflow = TextOverflow.Ellipsis,
     )
 
@@ -695,7 +720,7 @@ private fun RowMessageBody(
             text = previewText,
             style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.25.sp),
             color = palette.inkMuted,
-            maxLines = 1,
+            maxLines = if (urgent && LocalDensity.current.fontScale >= 1.15f) 2 else 1,
             overflow = TextOverflow.Ellipsis,
         )
     }
@@ -705,7 +730,8 @@ private fun RowMessageBody(
 private fun InlineTagPill(label: String, highlighted: Boolean, palette: ReaderPalette) {
     Box(
         modifier =
-            Modifier.clip(RoundedCornerShape(4.dp))
+            Modifier.sizeIn(maxWidth = 88.dp)
+                .clip(RoundedCornerShape(4.dp))
                 .background(if (highlighted) palette.bgActiveTint else palette.bgSurfaceSubtle)
                 .border(
                     width = 1.dp,

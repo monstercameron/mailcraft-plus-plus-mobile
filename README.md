@@ -21,13 +21,13 @@ These screens come from the Compose gallery on an ARM64 emulator. The messages, 
 | [MailCraft++ web app and Go relay](https://github.com/monstercameron/mailcraft-plus-plus) | Connects to Gmail, serves the reader API and stores the synced mailbox. Use the web app to manage categories, AI filtering, summaries and reminders. |
 | **MailCraft++ Mobile** | Reads that mailbox over HTTPS. Kotlin and Compose draw the interface. Rust parses MIME and HTML and finds verification codes on the phone. |
 
-Pull down at the top of a mail list to check Gmail. **All Mail** combines Inbox, private folders and Archive in one newest-first list. **Unread** finds older unread Inbox messages as you scroll. Both views use the same mailbox as the web app.
+Follow the timeline down the left side of the list. A filled blue dot marks unread mail, a hollow gray dot marks read mail, and amber highlights urgent deadlines. Pull down at the top to check Gmail. **All Mail** combines Inbox, private folders and Archive in one newest-first list. Its timeline always shows when mail arrived, even for messages with deadlines. **Unread** finds older unread Inbox messages as you scroll. Both views use the same mailbox as the web app.
 
 Use relay **v0.17.0** or newer for All Mail and on-demand sync. The app works with one synced Gmail account. It uses the relay's `/reader/v1` API and pins its shared Rust libraries to [MailCraft++ v0.12.1](https://github.com/monstercameron/mailcraft-plus-plus/tree/v0.12.1). The app and server can have different release numbers. Use this repository for Android changes and the [server repository](https://github.com/monstercameron/mailcraft-plus-plus/tree/main/relay) for API changes.
 
 ### Compose and manage mail
 
-Use the pencil for a new message. Open a live message to reply, reply all, forward, toggle importance, mark read or unread, or move it to Gmail Trash. The star is private to MailCraft. The envelope and trash controls update Gmail. Saved offline copies stay on the phone until you remove them.
+Use the pencil for a new message. In an open message, the star and envelope are at the top. Reply, reply all, forward and move to Gmail Trash are within thumb reach at the bottom. Use Previous and Next to step through the list in reading order. On smaller screens with large text, arrows take their place. The star is private to MailCraft. The envelope and trash controls update Gmail. Saved offline copies stay on the phone until you remove them.
 
 These controls require relay **v0.20.0** or later. Connect Gmail sending from the web client first. The editor supports To, Cc, subject and plain text. Replies can include the original text. Forwards include the visible text without images or attachments.
 
@@ -40,7 +40,7 @@ The phone signs each change with its enrolled key. The relay shows approved chan
 ### What you can do
 
 - **Catch deadlines.** See overdue mail, today's deadlines and tomorrow's commitments first. Important includes filed mail. Back returns to your place in the list.
-- **Find something fast.** Search senders, subjects, folders, categories, summaries and previews. Copy a recent code in one tap. Never-scan exclusions also apply on the phone.
+- **Find something fast.** Search senders, subjects, folders, categories, summaries and previews. Copy a recent code in one tap. A **Check expiry** hint appears when the phone recognizes a time limit in minutes that may have passed. You can still copy the code. Never-scan exclusions also apply on the phone.
 - **Check private folders.** See unread and read counts below each folder name, including messages outside the visible list. Choose **All** or **Unread** inside a folder. Unread covers the entire folder and stays selected through refresh and opening a message. Folder filtering requires relay v0.18.0 or later.
 - **Read comfortably.** Choose system, light or dark mode. Read formatted email with images hidden. Show them once or remember a choice for that message.
 - **Manage this phone.** The Settings gear opens appearance, mail alerts, app lock, updates and sign-out. Back returns to the same message or list.

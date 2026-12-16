@@ -136,6 +136,11 @@ internal fun DetailContent(
                 }
 
                 Column(modifier = Modifier.weight(1f)) {
+                    val addressOnly =
+                        detail.sender.isBlank() || detail.sender.equals(detail.email, true)
+                    val largeText =
+                        addressOnly ||
+                            androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.35f
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -145,31 +150,36 @@ internal fun DetailContent(
                             text = detail.sender.ifBlank { detail.email },
                             style = MaterialTheme.typography.titleSmall,
                             color = palette.inkPrimary,
-                            maxLines = 1,
+                            maxLines = if (addressOnly) Int.MAX_VALUE else 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f).padding(end = 8.dp),
                         )
-                        Text(
-                            text = formatDetailDate(detail.date),
-                            style =
-                                MaterialTheme.typography.bodySmall.copy(
-                                    fontSize = 11.5.sp,
-                                    fontFeatureSettings = "tnum",
-                                ),
-                            color = palette.inkMuted,
-                            maxLines = 1,
-                        )
+                        if (!largeText)
+                            Text(
+                                text = formatDetailDate(detail.date),
+                                style =
+                                    MaterialTheme.typography.bodySmall.copy(
+                                        fontSize = 11.5.sp,
+                                        fontFeatureSettings = "tnum",
+                                    ),
+                                color = palette.inkMuted,
+                                maxLines = 1,
+                            )
                     }
 
-                    if (detail.email.isNotBlank()) {
+                    if (detail.email.isNotBlank() && !addressOnly) {
                         Text(
                             text = detail.email,
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.inkMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    if (largeText)
+                        Text(
+                            formatDetailDate(detail.date),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.inkMuted,
+                        )
                 }
             }
 
@@ -179,12 +189,13 @@ internal fun DetailContent(
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     if (!detail.excluded && detail.folder.equals("Inbox", true) && canFile) {
                         androidx.compose.material3.TextButton(
                             onClick = { action("file", detail.id) },
-                            modifier = Modifier.height(36.dp),
+                            modifier = Modifier.height(48.dp),
                         ) {
                             androidx.compose.material3.Text("File similar", color = palette.accent)
                         }
@@ -246,6 +257,12 @@ internal fun DetailContent(
                             color = palette.inkMuted,
                         )
                     }
+                    if (detail.checkExpiry(nowSeconds))
+                        Text(
+                            "Check expiry",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.urgentFg,
+                        )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = formatCodeForDisplay(detail.code),
@@ -280,8 +297,8 @@ internal fun DetailContent(
             )
         } else if (detail.summary.isNotBlank()) {
             SummaryBox(
-                title = "SUMMARY",
-                trailing = "UNTRUSTED PREVIEW",
+                title = "AI summary",
+                trailing = "Verify with original",
                 text = detail.summary,
                 accentBarColor = palette.accent,
                 palette = palette,
@@ -326,6 +343,7 @@ private fun SummaryBox(
                 )
                 Text(
                     text = trailing,
+                    modifier = Modifier.weight(1f, fill = false).padding(start = 8.dp),
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.inkMuted,
                 )

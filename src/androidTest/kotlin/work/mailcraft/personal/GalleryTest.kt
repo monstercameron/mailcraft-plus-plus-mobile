@@ -165,7 +165,7 @@ class GalleryTest {
                     "folder-all" ->
                         androidx.test.uiautomator.By.descContains("Workshop photographs")
                     "all" -> androidx.test.uiautomator.By.text("Newest first")
-                    "detail" -> androidx.test.uiautomator.By.text("SUMMARY")
+                    "detail" -> androidx.test.uiautomator.By.text("AI summary")
                     "codes" -> androidx.test.uiautomator.By.text("Verification Codes")
                     "search" -> androidx.test.uiautomator.By.text("Harbor")
                     else -> androidx.test.uiautomator.By.text("RECENT CODES")
