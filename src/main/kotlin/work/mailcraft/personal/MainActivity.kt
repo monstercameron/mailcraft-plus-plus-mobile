@@ -395,6 +395,9 @@ class MainActivity : ComponentActivity() {
                         updated != null &&
                             composer == null &&
                             filingId == null &&
+                            ui.loadingEdge == 0 &&
+                            ui.retryEdge == 0 &&
+                            !ui.staleWindow &&
                             !ui.busy &&
                             !settingsOpen &&
                             ui.screen != "detail" &&
@@ -403,7 +406,8 @@ class MainActivity : ComponentActivity() {
                             updated != snapshot
                     ) {
                         // Do not throw away the user's position in a long list.
-                        if (ui.offset == 0) load(ui.screen, ui.query, ui.folder, force = true)
+                        if (ui.offset == 0 && ui.batches.size <= 1)
+                            load(ui.screen, ui.query, ui.folder, force = true)
                         else if (ui.notice.isBlank())
                             ui =
                                 ui.copy(
@@ -539,7 +543,13 @@ class MainActivity : ComponentActivity() {
                         }
                     }
             }
-        } else if (ui.screen != "detail" && ui.screen != "saved" && ui.offset == 0 && !settingsOpen)
+        } else if (
+            ui.screen != "detail" &&
+                ui.screen != "saved" &&
+                ui.offset == 0 &&
+                ui.batches.size <= 1 &&
+                !settingsOpen
+        )
             load(ui.screen, ui.query, ui.folder, force = true)
         watch(token)
     }
@@ -665,10 +675,9 @@ class MainActivity : ComponentActivity() {
         val turn = ++generation
         pending?.cancel()
         val old = ui
-        val anchor =
-            if (start != 0 || edge != 0 || (screen == old.screen && start != old.offset && !manual))
-                snapshot
-            else ""
+        val continuation = edge != 0
+        val sibling = continuation && old.screen == "detail"
+        val anchor = if (start != 0 || continuation) snapshot else ""
         val same =
             old.screen == screen &&
                 old.query == term &&
@@ -685,7 +694,10 @@ class MainActivity : ComponentActivity() {
             )
         ui =
             (if (same || edge != 0) old else base).copy(
-                busy = true,
+                busy = !continuation || sibling,
+                loadingEdge = if (sibling) 0 else edge,
+                retryEdge = 0,
+                staleWindow = false,
                 refreshing = manual,
                 notice = "",
             )
@@ -695,7 +707,14 @@ class MainActivity : ComponentActivity() {
         pending =
             lifecycleScope.launch {
                 try {
-                    if (screen == "search" && term.isNotEmpty() && start == 0 && !manual) delay(320)
+                    if (
+                        screen == "search" &&
+                            term.isNotEmpty() &&
+                            start == 0 &&
+                            !manual &&
+                            !continuation
+                    )
+                        delay(320)
                     var notice = ""
                     var scan: String? = null
                     val page =
@@ -750,6 +769,11 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     if (turn != generation || current != session) return@launch
+                    if (
+                        continuation &&
+                            (page.snapshot != anchor || page.next != 0 && page.next <= start)
+                    )
+                        throw RelayError(409)
                     if (screen == "saved" && start > 0 && page.rows.isEmpty()) {
                         load("saved", start = (start - DeviceMail.PAGE).coerceAtLeast(0))
                         return@launch
@@ -765,8 +789,9 @@ class MainActivity : ComponentActivity() {
                     val rows =
                         if (screen == "codes") page.rows.filter { it.code.isNotBlank() }
                         else page.rows
-                    val ready =
+                    val chunk =
                         base.copy(
+                            batches = listOf(MailBatch(start, rows.size, page.next)),
                             rows = rows,
                             folders = folders,
                             more = page.next > 0,
@@ -774,19 +799,37 @@ class MainActivity : ComponentActivity() {
                                 if (scan == "paused") "Gmail sync is paused. Showing saved mail."
                                 else notice,
                         )
+                    val ready =
+                        if (continuation) {
+                            val list =
+                                if (sibling) old.copy(screen = screen, detail = null) else old
+                            list.extend(chunk, edge)
+                        } else chunk
                     val route =
                         withContext(Dispatchers.IO) {
                             runCatching { vault.route(ready, page.snapshot) }.getOrNull()
                         }
                     if (turn != generation || current != session) return@launch
-                    if (edge != 0) {
-                        val ordered = ready.readingOrder()
+                    if (sibling) {
+                        val ordered = chunk.readingOrder()
                         val target = if (edge > 0) ordered.firstOrNull() else ordered.lastOrNull()
                         if (target != null) {
                             displayMessage(ready, target.id, page.snapshot, current, turn)
-                            if (turn == generation && current == session) currentRoute = route
                         } else {
-                            ui = old.copy(busy = false, notice = "No messages on that page.")
+                            // A Codes batch can have no visible rows. Retain the open
+                            // message while advancing past that range of source mail.
+                            val hasSibling = ready.adjacentOffset(edge) != null
+                            ui =
+                                old.copy(
+                                    busy = false,
+                                    batches = ready.batches,
+                                    offset = ready.offset,
+                                    more = ready.more,
+                                    canNext = if (edge > 0) hasSibling else old.canNext,
+                                    canPrevious = if (edge < 0) hasSibling else old.canPrevious,
+                                    notice = if (hasSibling) "" else "No other messages available.",
+                                )
+                            if (hasSibling) extend(edge)
                         }
                         return@launch
                     }
@@ -794,7 +837,12 @@ class MainActivity : ComponentActivity() {
                     snapshot = page.snapshot
                     ui = ready
                     if (scan == "pending") announce("Gmail is still syncing")
-                    if (screen == "inbox" && start == 0 && MailAlerts.enabled(this@MainActivity)) {
+                    if (
+                        !continuation &&
+                            screen == "inbox" &&
+                            start == 0 &&
+                            MailAlerts.enabled(this@MainActivity)
+                    ) {
                         lifecycleScope.launch {
                             runCatching {
                                 withContext(Dispatchers.IO) {
@@ -805,16 +853,33 @@ class MainActivity : ComponentActivity() {
                                 ui = ui.copy(alerts = MailAlerts.enabled(this@MainActivity))
                         }
                     }
-                    if (toRestore != null && rows.any { it.id == toRestore }) openMessage(toRestore)
+                    if (toRestore != null && rows.any { it.id == toRestore }) {
+                        ui = ui.copy(returnTo = toRestore)
+                        openMessage(toRestore)
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     if (current != session || turn != generation) return@launch
-                    when ((e as? RelayError)?.status) {
+                    val status = (e as? RelayError)?.status
+                    if (continuation && !sibling && status != 401 && status != 403) {
+                        ui =
+                            old.copy(
+                                busy = false,
+                                loadingEdge = 0,
+                                retryEdge = if (status == 409) 0 else edge,
+                                staleWindow = status == 409,
+                                notice =
+                                    if (status == 409) "Mail changed. Refresh to continue."
+                                    else "Could not load more mail.",
+                            )
+                        return@launch
+                    }
+                    when (status) {
                         401,
                         403 -> if (!changingLock) expired()
                         409 -> {
-                            if (edge != 0)
+                            if (sibling)
                                 ui =
                                     old.copy(
                                         busy = false,
@@ -843,7 +908,7 @@ class MainActivity : ComponentActivity() {
                                     busy = false,
                                     notice =
                                         if (unreadOnly) "Update the relay to use Unread in folders."
-                                        else "Could not load this page.",
+                                        else "Could not load mail.",
                                 )
                         else ->
                             ui =
@@ -860,12 +925,16 @@ class MainActivity : ComponentActivity() {
 
     private fun openMessage(id: String) {
         if (ui.busy || ui.rows.none { it.id == id }) return
-        val source = if (ui.screen == "detail") ui.copy(screen = previous, detail = null) else ui
+        val source =
+            (if (ui.screen == "detail") ui.copy(screen = previous, detail = null) else ui).copy(
+                loadingEdge = 0,
+                retryEdge = 0,
+            )
         val turn = ++generation
         pending?.cancel()
         val current = session
         val version = snapshot
-        ui = ui.copy(busy = true, notice = "")
+        ui = ui.copy(busy = true, loadingEdge = 0, retryEdge = 0, notice = "")
         pending =
             lifecycleScope.launch {
                 try {
@@ -926,6 +995,13 @@ class MainActivity : ComponentActivity() {
                 row to runCatching { vault.contains(id) }.getOrDefault(false)
             }
         if (turn != generation || session != current) return
+        val route =
+            withContext(Dispatchers.IO) {
+                runCatching { vault.route(source.copy(offset = source.offsetFor(id)), version) }
+                    .getOrNull()
+            }
+        if (turn != generation || session != current) return
+        currentRoute = route
         val ordered = source.readingOrder()
         val index = ordered.indexOfFirst { it.id == id }
         check(index >= 0)
@@ -935,6 +1011,7 @@ class MainActivity : ComponentActivity() {
             source.copy(
                 screen = "detail",
                 detail = detail,
+                returnTo = if (ui.screen == "detail" || source.returnTo.isNotEmpty()) id else "",
                 saved = saved,
                 busy = false,
                 notice = "",
@@ -944,29 +1021,34 @@ class MainActivity : ComponentActivity() {
             )
     }
 
+    private fun extend(direction: Int) {
+        val old = ui
+        if (
+            direction !in listOf(-1, 1) ||
+                old.busy ||
+                old.loadingEdge != 0 ||
+                old.screen == "folders"
+        )
+            return
+        val start = old.adjacentOffset(direction) ?: return
+        load(
+            if (old.screen == "detail") previous else old.screen,
+            old.query,
+            old.folder,
+            unreadOnly = old.folderUnreadOnly,
+            start = start,
+            edge = direction,
+        )
+    }
+
     private fun step(direction: Int) {
         val old = ui
-        if (old.busy) return
-        val detail = old.screen == "detail"
-        val source = if (detail) old.copy(screen = previous, detail = null) else old
-        if (detail) {
-            val ordered = source.readingOrder()
-            val index = ordered.indexOfFirst { it.id == old.detail?.id }
-            if (index < 0) return
-            ordered.getOrNull(index + direction)?.let {
-                openMessage(it.id)
-                return
-            }
-        }
-        if (direction > 0 && !source.more || direction < 0 && source.offset == 0) return
-        load(
-            source.screen,
-            source.query,
-            source.folder,
-            unreadOnly = source.folderUnreadOnly,
-            start = source.offset + direction * DeviceMail.PAGE,
-            edge = if (detail) direction else 0,
-        )
+        if (old.busy || old.screen != "detail") return
+        val order = old.copy(screen = previous, detail = null).readingOrder()
+        val at = order.indexOfFirst { it.id == old.detail?.id }
+        if (at < 0) return
+        val sibling = order.getOrNull(at + direction)
+        if (sibling != null) openMessage(sibling.id) else extend(direction)
     }
 
     private fun saveMessage(save: Boolean) {
@@ -982,7 +1064,7 @@ class MainActivity : ComponentActivity() {
                     if (turn != generation) return@launch
                     ui = ui.copy(saved = save, busy = false)
                     announce(if (save) "Saved to device" else "Saved copy removed")
-                    if (previous == "saved" && !save) load("saved", start = ui.offset)
+                    if (previous == "saved" && !save) load("saved", start = ui.offsetFor(row.id))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -1092,6 +1174,15 @@ class MainActivity : ComponentActivity() {
             "refresh" ->
                 if (!ui.busy && ui.screen != "detail")
                     load(ui.screen, ui.query, ui.folder, manual = true)
+            "extend" ->
+                if (ui.screen != "detail" && ui.retryEdge == 0)
+                    extend(value.toIntOrNull() ?: return)
+            "positioned" -> if (ui.returnTo == value) ui = ui.copy(returnTo = "")
+            "retryMore" ->
+                if (!ui.busy && ui.screen != "detail") {
+                    if (ui.staleWindow) load(ui.screen, ui.query, ui.folder, force = true)
+                    else extend(ui.retryEdge)
+                }
             "previous" -> step(-1)
             "next" -> step(1)
             "save" ->

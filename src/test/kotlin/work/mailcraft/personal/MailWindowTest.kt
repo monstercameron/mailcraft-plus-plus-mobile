@@ -1,0 +1,88 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+package work.mailcraft.personal
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class MailWindowTest {
+    private fun batch(start: Int, count: Int = 30, last: Boolean = false): ReaderState {
+        val rows =
+            List(count) {
+                MailRow(
+                    (start + it).toString(),
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "Inbox",
+                    0,
+                    false,
+                    false,
+                    "",
+                    "",
+                    false,
+                    emptyList(),
+                )
+            }
+        return ReaderState(
+            screen = "all",
+            offset = start,
+            rows = rows,
+            more = !last,
+            batches = listOf(MailBatch(start, count, if (last) 0 else start + 30)),
+        )
+    }
+
+    @Test
+    fun boundedInBothDirections() {
+        var list = batch(0)
+        for (i in 1..300) {
+            list = list.extend(batch(i * 30), 1)
+            assertTrue(list.rows.size <= 120)
+            assertEquals(list.offset.toString(), list.rows.first().id)
+            assertEquals(i * 30, list.offsetFor(list.rows.last().id))
+            assertEquals((i + 1) * 30, list.adjacentOffset(1))
+        }
+        list = list.extend(batch(9030, 4, true), 1)
+        assertNull(list.adjacentOffset(1))
+        while (list.offset > 0) {
+            list = list.extend(batch(list.offset - 30), -1)
+            assertTrue(list.rows.size <= 120)
+            assertEquals(
+                (list.offset until list.offset + list.rows.size).map { it.toString() },
+                list.rows.map { it.id },
+            )
+        }
+        assertNull(list.adjacentOffset(-1))
+    }
+
+    @Test
+    fun edgeOnlyWhenNeeded() {
+        val m = batch(0)
+        assertEquals(0, m.prefetchDirection(0, 8, 30))
+        assertEquals(1, m.prefetchDirection(18, 24, 30))
+        assertEquals(0, m.copy(loadingEdge = 1).prefetchDirection(18, 24, 30))
+        assertEquals(0, m.copy(retryEdge = 1).prefetchDirection(18, 24, 30))
+        assertEquals(0, m.copy(staleWindow = true).prefetchDirection(18, 24, 30))
+        assertEquals(0, m.copy(screen = "detail").prefetchDirection(18, 24, 30))
+        assertEquals(-1, batch(30).prefetchDirection(3, 9, 30))
+        assertEquals(0, batch(0, 24, true).prefetchDirection(20, 23, 24))
+    }
+
+    @Test
+    fun filteredRowsUseTheServerCursor() {
+        val m = batch(0, 0).extend(batch(30, 2), 1).extend(batch(60, 0), 1)
+        assertEquals(90, m.adjacentOffset(1))
+        assertEquals(30, m.offsetFor("31"))
+        assertEquals(1, m.prefetchDirection(0, 1, 2))
+    }
+
+    @Test(expected = RelayError::class)
+    fun overlappingRowsRequireRefresh() {
+        val m = batch(0)
+        m.extend(batch(30).copy(rows = m.rows), 1)
+    }
+}

@@ -114,7 +114,7 @@ private fun InboxRows(
             emptyList()
         }
 
-    // Compute each date once per page and calendar day. The list is bounded
+    // Compute each date once per window and calendar day. The list is bounded
     // by the reader and the three sections retain the relay's message order.
     val timing =
         remember(state.rows, today) { state.rows.associateWith { computeRailTiming(it, today) } }
@@ -126,7 +126,7 @@ private fun InboxRows(
         }
 
     LazyColumn(
-        state = rememberReaderList(state),
+        state = rememberReaderList(state, action),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 16.dp),
     ) {
@@ -173,9 +173,7 @@ private fun InboxRows(
                         palette = palette,
                     )
                 }
-                itemsIndexed(items = urgentRows, key = { idx, row -> "u_${idx}_${row.id}" }) {
-                    _,
-                    row ->
+                itemsIndexed(items = urgentRows, key = { _, row -> row.id }) { _, row ->
                     ScheduleRailMailRow(
                         row = row,
                         timing = timing.getValue(row),
@@ -203,9 +201,7 @@ private fun InboxRows(
                         palette = palette,
                     )
                 }
-                itemsIndexed(items = priorityRows, key = { idx, row -> "p_${idx}_${row.id}" }) {
-                    _,
-                    row ->
+                itemsIndexed(items = priorityRows, key = { _, row -> row.id }) { _, row ->
                     ScheduleRailMailRow(
                         row = row,
                         timing = timing.getValue(row),
@@ -235,8 +231,7 @@ private fun InboxRows(
                         palette = palette,
                     )
                 }
-                itemsIndexed(items = calmRows, key = { idx, row -> "c_${idx}_${row.id}" }) { _, row
-                    ->
+                itemsIndexed(items = calmRows, key = { _, row -> row.id }) { _, row ->
                     ScheduleRailMailRow(
                         row = row,
                         timing = timing.getValue(row),

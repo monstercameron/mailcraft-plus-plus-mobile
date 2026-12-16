@@ -8,7 +8,7 @@ Short Android toasts confirm changes to mail alerts, app lock and appearance wit
 
 ## Local storage
 
-Use **Previous** and **Next** under a list or an open message. Pull down to refresh. Switching apps keeps the current screen when App lock is off. Android can still reclaim the process.
+Scroll through mail lists in either direction. The app loads 30 messages at a time and keeps up to 120 rows in the active list. Use **Previous** and **Next** inside an open message to step to its neighbors, even across a batch boundary. Pull down to refresh. Switching apps keeps the current screen when App lock is off. Android can still reclaim the process.
 
 Android caches ordinary list pages for 15 minutes and opened messages for 24 hours. Up to 128 temporary records or 32 MiB are retained. Expired records are pruned during cache use. A change in mailbox revision invalidates cached results for that view. Search and Codes list pages bypass the cache.
 
@@ -36,7 +36,7 @@ Open **Settings → Appearance**. **System default** follows Android as it chang
 
 ## Background mail alerts
 
-Unlock the reader, turn on **Settings → Mail alerts** and allow Android notifications. Use the same switch to turn them off. The first page follows changes to Gmail flags, filing and saved mailbox settings. Pull down from the top of the list to check Gmail immediately. If a scan is already underway, requests share it. When browsing older pages, refresh to return to the latest results. Open messages stay in place.
+Unlock the reader, turn on **Settings → Mail alerts** and allow Android notifications. Use the same switch to turn them off. The initial list follows changes to Gmail flags, filing and saved mailbox settings. Pull down from the top of the list to check Gmail immediately. If a scan is already underway, requests share it. When browsing older messages, refresh to return to the latest results. If the underlying mailbox changes, the reader keeps your current results until you refresh. Open messages stay in place.
 
 **All Mail** shows synced Inbox messages including those filed into private folders or Archive. Newest comes first, even when an older message has a deadline or importance mark. Junk, drafts and deleted mail are excluded. This view does not import additional Gmail folders. **Unread** covers the entire synced Inbox. Inside **Folders**, open a folder and select **Unread** to see only its unread messages across all pages. Refresh and Back from a message keep that choice. Each newly opened folder starts on **All**. Filtering leaves read flags unchanged. Switching apps stops the foreground timer. Background alerts follow the same privacy rules with either lock setting.
 

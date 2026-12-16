@@ -171,7 +171,7 @@ internal fun SearchContent(
         if (state.busy && state.rows.isEmpty()) PendingRows()
         else
             LazyColumn(
-                state = rememberReaderList(state),
+                state = rememberReaderList(state, action),
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(bottom = 16.dp),
             ) {
@@ -207,9 +207,7 @@ internal fun SearchContent(
                         )
                     }
                 } else {
-                    itemsIndexed(items = state.rows, key = { idx, row -> "s_${idx}_${row.id}" }) {
-                        _,
-                        row ->
+                    itemsIndexed(items = state.rows, key = { _, row -> row.id }) { _, row ->
                         ScheduleRailMailRow(
                             row = row,
                             timing = computeRailTiming(row, today),

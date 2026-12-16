@@ -149,7 +149,7 @@ internal fun FolderMessagesContent(
         if (state.busy && state.rows.isEmpty()) PendingRows()
         else
             LazyColumn(
-                state = rememberReaderList(state),
+                state = rememberReaderList(state, action),
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 16.dp),
             ) {
@@ -191,9 +191,7 @@ internal fun FolderMessagesContent(
                             )
                     }
                 } else {
-                    itemsIndexed(items = state.rows, key = { idx, row -> "fm_${idx}_${row.id}" }) {
-                        _,
-                        row ->
+                    itemsIndexed(items = state.rows, key = { _, row -> row.id }) { _, row ->
                         ScheduleRailMailRow(
                             row = row,
                             timing = computeRailTiming(row, today),

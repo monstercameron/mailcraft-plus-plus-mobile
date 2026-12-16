@@ -79,7 +79,10 @@ internal class ListPositions {
 internal val LocalListPositions = staticCompositionLocalOf { ListPositions() }
 
 @Composable
-internal fun rememberReaderList(state: ReaderState): LazyListState {
+internal fun rememberReaderList(
+    state: ReaderState,
+    action: ((String, String) -> Unit)? = null,
+): LazyListState {
     val positions = LocalListPositions.current
     val slot = state.screen
     val identity =
@@ -89,8 +92,11 @@ internal fun rememberReaderList(state: ReaderState): LazyListState {
             else -> ""
         }
     val pageIdentity = state.offset.toString() + "/" + identity
+    val latestIdentity by rememberUpdatedState(pageIdentity)
+    val active = LocalPageActive.current
+    val send by rememberUpdatedState(action)
     val list =
-        remember(slot, pageIdentity) {
+        remember(slot, identity) {
             val saved = positions.points[slot]?.takeIf { it.identity == pageIdentity }
             LazyListState(saved?.index ?: 0, saved?.offset ?: 0)
         }
@@ -100,8 +106,47 @@ internal fun rememberReaderList(state: ReaderState): LazyListState {
                 ListPositions.Point(
                     list.firstVisibleItemIndex,
                     list.firstVisibleItemScrollOffset,
-                    pageIdentity,
+                    latestIdentity,
                 )
+        }
+    }
+    if (action != null && active) {
+        LaunchedEffect(
+            list,
+            state.batches,
+            state.busy,
+            state.loadingEdge,
+            state.retryEdge,
+            state.returnTo,
+        ) {
+            if (
+                state.busy ||
+                    state.loadingEdge != 0 ||
+                    state.retryEdge != 0 ||
+                    state.batches.isEmpty()
+            )
+                return@LaunchedEffect
+            // Wait for the layout containing the new keys before considering
+            // the next edge, especially after evicting the opposite end.
+            withFrameNanos {}
+            if (state.returnTo.isNotEmpty()) {
+                val visible = list.layoutInfo.visibleItemsInfo
+                if (visible.none { it.key == state.returnTo }) {
+                    val index = state.listIndex(state.returnTo)
+                    if (index >= 0) list.scrollToItem(index)
+                }
+                send?.invoke("positioned", state.returnTo)
+                return@LaunchedEffect
+            }
+            snapshotFlow {
+                    val layout = list.layoutInfo
+                    state.prefetchDirection(
+                        list.firstVisibleItemIndex,
+                        layout.visibleItemsInfo.lastOrNull()?.index ?: -1,
+                        layout.totalItemsCount,
+                    )
+                }
+                .collect { edge -> if (edge != 0) send?.invoke("extend", edge.toString()) }
         }
     }
     return list

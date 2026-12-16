@@ -94,7 +94,18 @@ fun ReaderViews(state: ReaderState, action: (String, String) -> Unit) {
                 },
                 label = "Reader notice",
             ) { notice ->
-                if (notice.isNotBlank()) Column { NoticeBanner(notice, palette) }
+                if (notice.isNotBlank())
+                    Column {
+                        NoticeBanner(notice, palette)
+                        if (state.retryEdge != 0 || state.staleWindow)
+                            androidx.compose.material3.TextButton(
+                                onClick = { action("retryMore", "") }
+                            ) {
+                                Text(
+                                    if (state.staleWindow) "Refresh mail" else "Retry loading mail"
+                                )
+                            }
+                    }
             }
 
             CompositionLocalProvider(LocalListPositions provides positions) {
@@ -167,7 +178,7 @@ fun ReaderViews(state: ReaderState, action: (String, String) -> Unit) {
                         )
                 }
             }
-            if (isDetail || state.more || state.offset > 0) ReaderPager(state, palette, action)
+            if (isDetail) MessageNavigation(state, palette, action)
             AnimatedVisibility(
                 visible = !isDetail,
                 enter =
@@ -305,7 +316,7 @@ private fun ReaderTopBar(
                 SettingsButton { action("settings", "") }
             }
 
-            if (state.busy) {
+            if (state.busy || state.loadingEdge != 0) {
                 LinearProgressIndicator(
                     modifier = Modifier.fillMaxWidth().height(2.dp),
                     color = palette.accent,
@@ -454,14 +465,13 @@ private fun BottomNavItem(
 }
 
 @Composable
-private fun ReaderPager(
+private fun MessageNavigation(
     state: ReaderState,
     palette: ReaderPalette,
     action: (String, String) -> Unit,
 ) {
-    val detail = state.screen == "detail"
     Surface(color = palette.bgSurface) {
-        Column(if (detail) Modifier.navigationBarsPadding() else Modifier) {
+        Column(Modifier.navigationBarsPadding()) {
             HorizontalDivider(thickness = 1.dp, color = palette.borderHairline)
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 4.dp),
@@ -469,26 +479,19 @@ private fun ReaderPager(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 androidx.compose.material3.TextButton(
-                    enabled = !state.busy && (if (detail) state.canPrevious else state.offset > 0),
+                    enabled = !state.busy && state.canPrevious,
                     onClick = { action("previous", "") },
                 ) {
                     Text("Previous")
                 }
-                if (detail) {
-                    androidx.compose.material3.TextButton(
-                        enabled = !state.busy && state.detail != null,
-                        onClick = { action("save", "") },
-                    ) {
-                        Text(if (state.saved) "Saved \u2713" else "Save to device")
-                    }
-                } else
-                    Text(
-                        "Page " + (1 + state.offset / DeviceMail.PAGE),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = palette.inkSecondary,
-                    )
                 androidx.compose.material3.TextButton(
-                    enabled = !state.busy && (if (detail) state.canNext else state.more),
+                    enabled = !state.busy && state.detail != null,
+                    onClick = { action("save", "") },
+                ) {
+                    Text(if (state.saved) "Saved \u2713" else "Save to device")
+                }
+                androidx.compose.material3.TextButton(
+                    enabled = !state.busy && state.canNext,
                     onClick = { action("next", "") },
                 ) {
                     Text("Next")

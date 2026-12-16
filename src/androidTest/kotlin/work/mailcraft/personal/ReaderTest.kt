@@ -270,6 +270,30 @@ class ReaderTest {
         show(By.descContains("Travel receipt"))
     }
 
+    private fun assertContinuousList() {
+        assertFalse(device.hasObject(By.textStartsWith("Page ")))
+        assertFalse(device.hasObject(By.text("Next")))
+        assertFalse(device.hasObject(By.text("Previous")))
+    }
+
+    private fun scrollUntil(label: String, older: Boolean = true) {
+        val target = By.descContains(label)
+        val h = device.displayHeight
+        val x = device.displayWidth / 2
+        repeat(17) {
+            device.waitForIdle()
+            if (device.hasObject(target)) return
+            val top = h * 3 / 10
+            val bottom = h * 7 / 10
+            device.swipe(x, if (older) bottom else top, x, if (older) top else bottom, 48)
+            if (device.wait(Until.hasObject(target), 350)) {
+                device.waitForIdle()
+                if (device.hasObject(target)) return
+            }
+        }
+        show(target)
+    }
+
     @Test
     fun readerStepsAcrossPagesAndSavesASeparateCopy() {
         val activity = start()
@@ -277,9 +301,9 @@ class ReaderTest {
         assertFalse(device.hasObject(By.desc("Refresh")))
         show(By.text("All Mail")).click()
         show(By.text("Newest first"))
-        show(By.text("Page 1"))
-        show(By.text("Next").enabled(true)).click()
-        show(By.text("Page 2"))
+        assertContinuousList()
+        scrollUntil("Workshop notes 33")
+        assertContinuousList()
         show(By.descContains("Workshop notes 33")).click()
         show(By.text("Save to device"))
         show(By.text("Previous").enabled(true)).click()
@@ -294,7 +318,8 @@ class ReaderTest {
         show(By.text("Save to device").enabled(true)).click()
         show(By.text("Saved \u2713"))
         show(By.desc("Back")).click()
-        show(By.text("Page 2"))
+        show(By.descContains("Workshop notes 34"))
+        assertContinuousList()
         show(By.desc("Folders")).click()
         show(By.text("Saved on device")).click()
         show(By.descContains("Workshop notes 34")).click()
@@ -304,11 +329,10 @@ class ReaderTest {
         show(By.text("No saved messages"))
         show(By.desc("Back")).click()
         show(By.text("All Mail")).click()
-        show(By.text("Page 1"))
-        show(By.text("Next").enabled(true)).click()
-        show(By.descContains("Workshop notes 34"))
-        show(By.text("Previous").enabled(true)).click()
-        show(By.text("Page 1"))
+        show(By.text("Newest first"))
+        scrollUntil("Workshop notes 34")
+        scrollUntil("Workshop notes 8", false)
+        assertContinuousList()
     }
 
     @Test

@@ -205,6 +205,7 @@ internal fun CodesContent(
     nowSeconds: Long,
     action: (String, String) -> Unit,
 ) {
+    val listState = rememberReaderList(state, action)
     val codeRows = state.rows.filter { it.code.isNotBlank() }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -240,7 +241,7 @@ internal fun CodesContent(
         }
         HorizontalDivider(thickness = 1.dp, color = palette.borderHairline)
 
-        if (state.busy && codeRows.isEmpty()) {
+        if ((state.busy || (state.more && state.retryEdge == 0)) && codeRows.isEmpty()) {
             PendingRows()
         } else if (codeRows.isEmpty()) {
             EmptyListState(
@@ -252,13 +253,11 @@ internal fun CodesContent(
             )
         } else {
             LazyColumn(
-                state = rememberReaderList(state),
+                state = listState,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(bottom = 16.dp),
             ) {
-                itemsIndexed(items = codeRows, key = { idx, row -> "code_${idx}_${row.id}" }) {
-                    _,
-                    row ->
+                itemsIndexed(items = codeRows, key = { _, row -> row.id }) { _, row ->
                     Column(
                         modifier =
                             Modifier.fillMaxWidth()
