@@ -9,6 +9,17 @@ data class FolderCounts(val unread: Int, val read: Int) {
 
 data class ReaderFolder(val name: String, val counts: FolderCounts?)
 
+// Keep navigation lightweight. No bodies, message arrays or credentials in the trail.
+data class ReaderLocation(
+    val screen: String,
+    val query: String = "",
+    val folder: String = "",
+    val unreadOnly: Boolean = false,
+    val offset: Int = 0,
+)
+
+internal const val MAX_TRAIL = 8
+
 data class ReaderState(
     val alerts: Boolean = false,
     val lockEnabled: Boolean = false,
@@ -34,7 +45,33 @@ data class ReaderState(
     val folders: List<ReaderFolder> = emptyList(),
     val folder: String = "",
     val folderUnreadOnly: Boolean = false,
+    val trail: List<ReaderLocation> = emptyList(),
 )
+
+internal val ReaderState.location: ReaderLocation
+    get() = ReaderLocation(screen, query, folder, folderUnreadOnly, offset)
+
+internal val ReaderState.folderShortcut: Boolean
+    get() = screen == "all" && trail.lastOrNull()?.screen == "folders"
+
+internal val ReaderState.backTarget: ReaderLocation?
+    get() =
+        when {
+            screen == "inbox" -> null
+            trail.isNotEmpty() -> trail.last()
+            screen == "folder" || screen == "saved" -> ReaderLocation("folders")
+            else -> ReaderLocation("inbox")
+        }
+
+// Tab switches are navigation. Typing, refreshing, sibling messages and
+// changing All/Unread in the same folder don't create extra Back steps.
+internal fun ReaderState.trailTo(destination: String): List<ReaderLocation> =
+    when {
+        destination == "inbox" -> emptyList()
+        destination == screen -> trail
+        destination == "folders" && trail.lastOrNull()?.screen == "folders" -> trail.dropLast(1)
+        else -> (trail + location).takeLast(MAX_TRAIL)
+    }
 
 class MailRow(
     val id: String,

@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
     private var currentRoute: ByteArray? = null
     private var previous = "inbox"
     private var generation = 0L
+    private var openingTurn: Long? = null
     private var lockedEpoch by mutableStateOf(0)
     private var pending: Job? = null
     private var expiry = 0L
@@ -185,8 +186,11 @@ class MainActivity : ComponentActivity() {
             ReaderTheme(mode) {
                 // Keep the current list, open message or sign-in form in place behind Settings.
                 // Opening it never issues a reader page request or changes the mailbox snapshot.
-                Box(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize().readerBackSwipe(::handleBack)) {
                     val covered = settingsOpen && !checking
+                    // The topmost dialog and IME handle Back in their own windows.
+                    // Keep a single activity callback across screen transitions.
+                    BackHandler { handleBack() }
                     Box(
                         if (covered) Modifier.clearAndSetSemantics { hideFromAccessibility() }
                         else Modifier
@@ -198,7 +202,6 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         } else if (session.isEmpty()) {
-                            BackHandler(enabled = !covered) { moveTaskToBack(true) }
                             key(lockedEpoch) {
                                 SignIn(
                                     ui.busy,
@@ -212,7 +215,6 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         } else {
-                            BackHandler(enabled = !covered) { action("back", "") }
                             ReaderViews(
                                 ui.copy(
                                     lockEnabled = lockEnabled,
@@ -222,7 +224,6 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
-                    BackHandler(enabled = covered) { settingsOpen = false }
                     if (!checking) {
                         AnimatedVisibility(
                             visible = settingsOpen,
@@ -246,7 +247,7 @@ class MainActivity : ComponentActivity() {
                                     ui.notice
                                         .takeIf { it == alertFailure || it == LOCK_FAILURE }
                                         .orEmpty(),
-                                onBack = { settingsOpen = false },
+                                onBack = ::handleBack,
                             ) { option ->
                                 if (settingsOpen)
                                     when (option) {
@@ -569,6 +570,7 @@ class MainActivity : ComponentActivity() {
                                 source.folder,
                                 unreadOnly = source.folderUnreadOnly,
                                 start = source.offset,
+                                trail = source.trail,
                                 force = true,
                             )
                         }
@@ -700,6 +702,7 @@ class MainActivity : ComponentActivity() {
         start: Int = 0,
         force: Boolean = false,
         edge: Int = 0,
+        trail: List<ReaderLocation> = ui.trail,
     ) {
         val current = session
         if (current.isEmpty() || start < 0) return
@@ -721,17 +724,23 @@ class MainActivity : ComponentActivity() {
                 folder = folderName,
                 folderUnreadOnly = unreadOnly,
                 offset = start,
+                trail = trail,
                 alerts = old.alerts,
             )
         ui =
-            (if (same || edge != 0) old else base).copy(
-                busy = !continuation || sibling,
-                loadingEdge = if (sibling) 0 else edge,
-                retryEdge = 0,
-                staleWindow = false,
-                refreshing = manual,
-                notice = "",
-            )
+            (when {
+                    same || edge != 0 -> old
+                    screen == "folders" -> base.copy(folders = old.folders)
+                    else -> base
+                })
+                .copy(
+                    busy = !continuation || sibling,
+                    loadingEdge = if (sibling) 0 else edge,
+                    retryEdge = 0,
+                    staleWindow = false,
+                    refreshing = manual,
+                    notice = "",
+                )
         val toRestore = restoreMessage
         restoreMessage = null
         pending =
@@ -813,6 +822,7 @@ class MainActivity : ComponentActivity() {
                     }
                     val folders =
                         when {
+                            screen == "saved" -> old.folders
                             screen != "folder" -> page.folders
                             !old.markingRead &&
                                 page.snapshot == revision &&
@@ -978,6 +988,7 @@ class MainActivity : ComponentActivity() {
         pending?.cancel()
         val current = session
         val version = snapshot
+        openingTurn = turn
         ui = ui.copy(busy = true, loadingEdge = 0, retryEdge = 0, notice = "")
         pending =
             lifecycleScope.launch {
@@ -1009,6 +1020,8 @@ class MainActivity : ComponentActivity() {
                                         "This message is unavailable. Try again when connected."
                                 )
                     }
+                } finally {
+                    if (openingTurn == turn) openingTurn = null
                 }
             }
     }
@@ -1245,7 +1258,68 @@ class MainActivity : ComponentActivity() {
             }
     }
 
+    private fun handleBack() {
+        when {
+            settingsOpen -> settingsOpen = false
+            checking || session.isEmpty() -> moveTaskToBack(true)
+            SystemClock.elapsedRealtime() >= expiry -> expired()
+            openingTurn == generation && ui.busy -> {
+                // Back during a detail fetch cancels just the open, not the folder.
+                generation++
+                pending?.cancel()
+                ui = ui.copy(busy = false, loadingEdge = 0)
+            }
+            ui.screen == "detail" -> {
+                if (
+                    actionsChanged ||
+                        (ui.markingRead && (previous == "unread" || ui.folderUnreadOnly))
+                ) {
+                    actionsChanged = false
+                    load(
+                        previous,
+                        ui.query,
+                        ui.folder,
+                        unreadOnly = ui.folderUnreadOnly,
+                        start = ui.offset,
+                        force = true,
+                    )
+                    return
+                }
+                generation++
+                pending?.cancel()
+                ui =
+                    ui.copy(
+                        screen = previous,
+                        detail = null,
+                        busy = false,
+                        notice = "",
+                        saved = false,
+                    )
+            }
+
+            else -> {
+                val destination = ui.backTarget
+                if (destination == null) {
+                    moveTaskToBack(true)
+                    return
+                }
+                load(
+                    destination.screen,
+                    destination.query,
+                    destination.folder,
+                    unreadOnly = destination.unreadOnly,
+                    start = destination.offset,
+                    trail = ui.trail.dropLast(1),
+                )
+            }
+        }
+    }
+
     private fun action(kind: String, value: String) {
+        if (kind == "back") {
+            handleBack()
+            return
+        }
         if (session.isEmpty()) return
         if (SystemClock.elapsedRealtime() >= expiry) {
             expired()
@@ -1328,47 +1402,15 @@ class MainActivity : ComponentActivity() {
                 if (!ui.busy && ui.detail != null) {
                     if (ui.saved) confirmRemove = true else saveMessage(true)
                 }
-            "tab" -> load(value)
+            "tab" -> if (value != ui.screen) load(value, trail = ui.trailTo(value))
             "query" -> if (value.length <= 120) load("search", term = value)
-            "folder" -> load("folder", folderName = value, unreadOnly = false)
+            "folder" ->
+                load("folder", folderName = value, unreadOnly = false, trail = ui.trailTo("folder"))
             "folderFilter" ->
                 if (ui.screen == "folder" && (value == "unread") != ui.folderUnreadOnly) {
                     load("folder", folderName = ui.folder, unreadOnly = value == "unread")
                 }
             "open" -> openMessage(value)
-            "back" ->
-                when (ui.screen) {
-                    "detail" -> {
-                        if (
-                            actionsChanged ||
-                                (ui.markingRead && (previous == "unread" || ui.folderUnreadOnly))
-                        ) {
-                            actionsChanged = false
-                            load(
-                                previous,
-                                ui.query,
-                                ui.folder,
-                                unreadOnly = ui.folderUnreadOnly,
-                                force = true,
-                            )
-                            return
-                        }
-                        generation++
-                        pending?.cancel()
-                        ui =
-                            ui.copy(
-                                screen = previous,
-                                detail = null,
-                                busy = false,
-                                notice = "",
-                                saved = false,
-                            )
-                    }
-                    "saved",
-                    "folder" -> load("folders")
-                    "inbox" -> moveTaskToBack(true)
-                    else -> load("inbox")
-                }
             "copy" ->
                 if (
                     value.isNotBlank() &&

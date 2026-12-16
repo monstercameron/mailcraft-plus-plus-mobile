@@ -91,6 +91,20 @@ internal class DeviceMail(
                 .put(state.offset)
                 .put(snapshot)
                 .put(clock())
+                .put(
+                    JSONArray().apply {
+                        for (place in state.trail.takeLast(MAX_TRAIL)) {
+                            put(
+                                JSONArray()
+                                    .put(place.screen)
+                                    .put(place.query)
+                                    .put(place.folder)
+                                    .put(place.unreadOnly)
+                                    .put(place.offset)
+                            )
+                        }
+                    }
+                )
                 .toString()
                 .toByteArray()
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -122,6 +136,23 @@ internal class DeviceMail(
             folder = fields.getString(2),
             folderUnreadOnly = fields.getBoolean(3),
             offset = fields.getInt(4),
+            trail =
+                buildList {
+                    // Older sealed task hints have no trail.
+                    val history = fields.optJSONArray(7) ?: return@buildList
+                    for (i in 0 until minOf(history.length(), MAX_TRAIL)) {
+                        val row = history.getJSONArray(i)
+                        add(
+                            ReaderLocation(
+                                row.getString(0),
+                                row.getString(1),
+                                row.getString(2),
+                                row.getBoolean(3),
+                                row.getInt(4),
+                            )
+                        )
+                    }
+                },
         ) to fields.getString(5)
     }
 

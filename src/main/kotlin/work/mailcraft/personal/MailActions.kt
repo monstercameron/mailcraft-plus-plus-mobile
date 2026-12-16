@@ -285,7 +285,10 @@ internal fun MailEditor(
         properties =
             DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
     ) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        Surface(
+            Modifier.fillMaxSize().readerBackSwipe { dismiss() },
+            color = MaterialTheme.colorScheme.surface,
+        ) {
             Column(Modifier.safeDrawingPadding().imePadding()) {
                 Row(
                     Modifier.fillMaxWidth().padding(start = 6.dp, end = 14.dp),

@@ -60,6 +60,36 @@ class MailWindowTest {
     }
 
     @Test
+    fun backTargetsPreserveListContextAndBoundHistory() {
+        val inbox = ReaderState()
+        assertNull(inbox.backTarget)
+        val folders = ReaderState(screen = "folders", trail = inbox.trailTo("folders"))
+        val all = ReaderState(screen = "all", trail = folders.trailTo("all"))
+        assertTrue(all.folderShortcut)
+        assertEquals(folders.location, all.backTarget)
+        assertEquals(folders.trail, all.trailTo("folders"))
+        val folder =
+            ReaderState(
+                screen = "folder",
+                folder = "Travel",
+                folderUnreadOnly = true,
+                offset = 60,
+                trail = folders.trailTo("folder"),
+            )
+        val search =
+            ReaderState(screen = "search", query = "flight", trail = folder.trailTo("search"))
+        assertEquals(folder.location, search.backTarget)
+        assertEquals(search.trail, search.trailTo("search"))
+        assertTrue(search.trailTo("inbox").isEmpty())
+        var page = search
+        repeat(100) {
+            val tab = if (it % 2 == 0) "codes" else "search"
+            page = ReaderState(screen = tab, trail = page.trailTo(tab))
+        }
+        assertEquals(MAX_TRAIL, page.trail.size)
+    }
+
+    @Test
     fun boundedInBothDirections() {
         var list = batch(0)
         for (i in 1..300) {

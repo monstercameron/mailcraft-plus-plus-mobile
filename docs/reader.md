@@ -34,6 +34,12 @@ An approved remote image is fetched directly by the phone. The host may learn yo
 
 Open **Settings → Appearance**. **System default** follows Android as it changes. **Light** and **Dark** override the phone setting until you choose another option. The choice stays on this device across locks and restarts.
 
+## Back navigation
+
+Swipe inward from either edge, press Android Back or tap the back arrow to return one screen. Opening **All Mail** from **Folders** brings you back to **Folders**. Switching tabs remembers the previous list, including a folder’s **Unread** selection or a search term. Opening **Inbox** resets the path. Back at Inbox sends MailCraft to the background.
+
+Back closes the keyboard or the top dialog first. Leaving an edited draft asks before discarding it. The app keeps up to eight recent list locations in its encrypted task state.
+
 ## Background mail alerts
 
 Unlock the reader, turn on **Settings → Mail alerts** and allow Android notifications. Use the same switch to turn them off. The initial list follows changes to Gmail flags, filing and saved mailbox settings. Pull down from the top of the list to check Gmail immediately. If a scan is already underway, requests share it. When browsing older messages, refresh to return to the latest results. If the underlying mailbox changes, the reader keeps your current results until you refresh. Open messages stay in place.

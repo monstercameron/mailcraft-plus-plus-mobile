@@ -61,8 +61,13 @@ internal fun ReaderState.pageKey(filters: Boolean = false) =
         "detail" -> PageKey(screen, detail?.id.orEmpty())
         "folder" -> PageKey(screen, folder)
         "important",
-        "unread",
-        "all" -> PageKey(if (filters) screen else "inbox")
+        "unread" -> PageKey(if (filters) screen else "inbox")
+        "all" ->
+            when {
+                filters -> PageKey(screen)
+                folderShortcut -> PageKey("folder", "all-mail-shortcut")
+                else -> PageKey("inbox")
+            }
         else -> PageKey(screen)
     }
 
@@ -73,7 +78,11 @@ internal val LocalPageActive = compositionLocalOf { true }
 internal class ListPositions {
     data class Point(val index: Int, val offset: Int, val identity: String)
 
-    val points = mutableMapOf<String, Point>()
+    val points =
+        object : LinkedHashMap<String, Point>() {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Point>?) =
+                size > 16
+        }
 }
 
 internal val LocalListPositions = staticCompositionLocalOf { ListPositions() }
@@ -84,13 +93,14 @@ internal fun rememberReaderList(
     action: ((String, String) -> Unit)? = null,
 ): LazyListState {
     val positions = LocalListPositions.current
-    val slot = state.screen
+    val screen = state.screen
     val identity =
-        when (slot) {
+        when (screen) {
             "search" -> state.query
             "folder" -> "${state.folderUnreadOnly}:${state.folder}"
             else -> ""
         }
+    val slot = if (screen == "folder") "folder/$identity" else screen
     val pageIdentity = state.offset.toString() + "/" + identity
     val latestIdentity by rememberUpdatedState(pageIdentity)
     val active = LocalPageActive.current

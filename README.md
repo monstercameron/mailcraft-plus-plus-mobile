@@ -39,7 +39,7 @@ The phone signs each change with its enrolled key. The relay shows approved chan
 
 ### What you can do
 
-- **Catch deadlines.** See overdue mail, today's deadlines and tomorrow's commitments first. Important includes filed mail. Back returns to your place in the list.
+- **Catch deadlines.** See overdue mail, today's deadlines and tomorrow's commitments first. Important includes filed mail. Swipe back or tap the arrow to return to your list. Opening All Mail from Folders takes you back to Folders.
 - **Find something fast.** Search senders, subjects, folders, categories, summaries and previews. Copy a recent code in one tap. A **Check expiry** hint appears when the phone recognizes a time limit in minutes that may have passed. You can still copy the code. Never-scan exclusions also apply on the phone.
 - **Check private folders.** See unread and read counts below each folder name, including messages outside the visible list. Choose **All** or **Unread** inside a folder. Unread covers the entire folder and stays selected through refresh and opening a message. Folder filtering requires relay v0.18.0 or later.
 - **Read comfortably.** Choose system, light or dark mode. Read formatted email with images hidden. Show them once or remember a choice for that message.

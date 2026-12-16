@@ -77,8 +77,9 @@ fun ReaderViews(state: ReaderState, action: (String, String) -> Unit) {
     val today = currentCalendarDay(nowSeconds)
     val isDetail = state.screen == "detail"
     val positions = remember { ListPositions() }
-    var lastTab by remember { mutableStateOf(state.screen) }
-    if (!isDetail) SideEffect { lastTab = state.screen }
+    val selectedTab = if (state.folderShortcut) "folders" else state.screen
+    var lastTab by remember { mutableStateOf(selectedTab) }
+    if (!isDetail) SideEffect { lastTab = selectedTab }
 
     Box(
         modifier = Modifier.fillMaxSize().background(palette.bgPaper),
@@ -194,7 +195,7 @@ fun ReaderViews(state: ReaderState, action: (String, String) -> Unit) {
                         fadeOut(tween(90)),
             ) {
                 ReaderBottomNav(
-                    screen = if (isDetail) lastTab else state.screen,
+                    screen = if (isDetail) lastTab else selectedTab,
                     palette = palette,
                     action = if (isDetail) { _, _ -> } else action,
                 )
@@ -209,7 +210,7 @@ private fun ReaderTopBar(
     palette: ReaderPalette,
     action: (String, String) -> Unit,
 ) {
-    val showBack = state.screen in listOf("detail", "folder", "saved")
+    val showBack = state.screen != "inbox"
     val title =
         when (state.screen) {
             "detail" -> state.detail?.folder?.ifBlank { "Inbox" } ?: "Message"

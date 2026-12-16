@@ -188,8 +188,11 @@ internal fun FolderMessagesContent(
                                     else "Messages filed to this folder appear here.",
                                 palette = palette,
                                 actionLabel =
-                                    if (state.screen == "all") "Back to Inbox"
-                                    else "Back to folders",
+                                    when (state.backTarget?.screen) {
+                                        "folders" -> "Back to folders"
+                                        "inbox" -> "Back to Inbox"
+                                        else -> "Back"
+                                    },
                                 onAction = { action("back", "") },
                             )
                     }

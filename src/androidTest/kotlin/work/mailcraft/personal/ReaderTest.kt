@@ -203,6 +203,113 @@ class ReaderTest {
         show(By.text("PRIVATE FOLDERS"))
     }
 
+    private fun swipeBack(right: Boolean = false) {
+        device.waitForIdle()
+        val w = device.displayWidth
+        val y = device.displayHeight / 2
+        assertTrue(device.swipe(if (right) w - 2 else 1, y, if (right) w / 4 else w * 3 / 4, y, 28))
+        device.waitForIdle()
+    }
+
+    @Test
+    fun backSwipeReturnsToFoldersAndRespectsOverlays() {
+        val activity = start()
+        signIn()
+        device.waitForIdle()
+        var unreservedEdge = false
+        inst.runOnMainSync {
+            unreservedEdge =
+                activity.window.decorView.rootWindowInsets
+                    ?.getInsets(android.view.WindowInsets.Type.systemGestures())
+                    ?.left == 0
+        }
+        show(By.desc("Folders")).click()
+        show(By.text("PRIVATE FOLDERS"))
+        device.waitForIdle()
+        show(By.text("All Mail")).click()
+        show(By.text("Newest first"))
+        device.waitForIdle()
+        show(By.desc("Back")).click()
+        show(By.text("PRIVATE FOLDERS"))
+        device.waitForIdle()
+        show(By.text("All Mail")).click()
+        show(By.text("Newest first"))
+        device.waitForIdle()
+        inst.runOnMainSync { activity.recreate() }
+        device.wait(Until.gone(By.text("Newest first")), 3000)
+        show(By.text("Newest first"))
+        show(By.descContains("Travel receipt")).click()
+        show(By.textContains("Flight confirmation"))
+        settings()
+        show(By.text("Appearance")).click()
+        show(By.text("Dark"))
+        device.pressBack()
+        show(By.text("Mail alerts"))
+        swipeBack()
+        show(By.textContains("Flight confirmation"))
+        swipeBack(true)
+        show(By.text("Newest first"))
+        swipeBack()
+        show(By.text("PRIVATE FOLDERS"))
+        show(By.text("Saved on device")).click()
+        show(By.text("No saved messages"))
+        swipeBack(true)
+        show(By.text("PRIVATE FOLDERS"))
+        show(By.text("Travel")).click()
+        show(By.descContains("Travel receipt"))
+        device.waitForIdle()
+        // On a button-navigation emulator, short horizontal and vertical
+        // edge drags should leave the folder open.
+        if (unreservedEdge) {
+            val h = device.displayHeight
+            device.swipe(1, h / 2, device.displayWidth / 12, h / 2, 22)
+            device.waitForIdle()
+            show(By.descContains("Travel receipt"))
+            device.swipe(1, h * 3 / 4, 2, h / 3, 24)
+            device.waitForIdle()
+            show(By.descContains("Travel receipt"))
+        }
+        show(By.text("Unread")).click()
+        show(By.text("No unread messages"))
+        show(By.desc("Codes")).click()
+        show(By.text("1 recent code"))
+        device.pressBack()
+        show(By.text("No unread messages"))
+        show(By.desc("Back")).click()
+        show(By.text("PRIVATE FOLDERS"))
+        swipeBack()
+        show(By.descContains("Revised vendor quote"))
+        settings()
+        signOut()
+    }
+
+    @Test
+    fun backSwipeKeepsSearchAndProtectsDrafts() {
+        start()
+        signIn()
+        show(By.desc("Search")).click()
+        show(By.clazz("android.widget.EditText")).text = "Travel receipt"
+        show(By.descContains("Travel receipt")).click()
+        show(By.textContains("Flight confirmation"))
+        swipeBack()
+        show(By.descContains("Travel receipt"))
+        assertEquals("Travel receipt", show(By.clazz("android.widget.EditText")).text)
+        show(By.desc("New message")).click()
+        show(By.text("Message"))
+        device.findObjects(By.clazz("android.widget.EditText")).last().text = "Unsaved draft"
+        swipeBack(true)
+        show(By.text("Discard draft?"))
+        device.pressBack()
+        show(By.text("Unsaved draft"))
+        swipeBack()
+        show(By.text("Discard")).click()
+        show(By.descContains("Travel receipt"))
+        swipeBack(true)
+        show(By.descContains("Revised vendor quote"))
+        settings()
+        signOut()
+    }
+
     @Test
     fun pullRefreshPreservesUnreadAndAllMailIncludesFiledMessages() {
         start()
