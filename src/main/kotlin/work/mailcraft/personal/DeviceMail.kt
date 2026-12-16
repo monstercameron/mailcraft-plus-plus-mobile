@@ -10,6 +10,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.security.KeyStore
 import java.security.MessageDigest
+import java.util.concurrent.Executors
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -23,7 +24,7 @@ import org.json.JSONArray
 internal class DeviceMail(
     context: Context,
     private val clock: () -> Long = System::currentTimeMillis,
-) : SQLiteOpenHelper(context.applicationContext, DB, null, 1) {
+) : SQLiteOpenHelper(context.applicationContext, DB, null, 2), DraftStore {
     companion object {
         @Volatile private var instance: DeviceMail? = null
 
@@ -38,6 +39,7 @@ internal class DeviceMail(
         private const val CHUNK = 256 * 1024
         private const val SAVED = 0L
         private val keyLock = Any()
+        private val draftIo = Executors.newSingleThreadExecutor()
 
         fun listKey(view: String, folder: String, unread: Boolean, offset: Int) =
             "list/$view/$unread/$offset/$folder"
@@ -69,10 +71,23 @@ internal class DeviceMail(
             "CREATE TABLE mail(k TEXT PRIMARY KEY, expires INTEGER NOT NULL, created INTEGER NOT NULL, bytes BLOB NOT NULL)"
         )
         db.execSQL("CREATE INDEX expiry ON mail(expires,created)")
+        createDraftsTable(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) =
-        error("Unexpected mail schema")
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion == 1 && newVersion == 2) {
+            createDraftsTable(db)
+        } else {
+            error("Unexpected mail schema")
+        }
+    }
+
+    private fun createDraftsTable(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS drafts(k TEXT PRIMARY KEY, updated INTEGER NOT NULL, bytes BLOB NOT NULL)"
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS drafts_updated ON drafts(updated DESC)")
+    }
 
     private fun hash(name: String) =
         MessageDigest.getInstance("SHA-256")
@@ -311,6 +326,124 @@ internal class DeviceMail(
                 )
             }
         return Page("", if (ids.size > PAGE) offset + PAGE else 0, emptyList(), rows)
+    }
+
+    fun enqueueDraftWork(task: () -> Unit) {
+        draftIo.execute(task)
+    }
+
+    override fun saveDraft(draft: MailDraft): MailDraft {
+        val updated = clock()
+        val stored = draft.copy(updatedAt = updated)
+        val token = draftStorageKey(BuildConfig.ORIGIN, stored.id)
+        val sealed = DraftCipher.seal(key, draftAad(token, updated), stored)
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.insertWithOnConflict(
+                    "drafts",
+                    null,
+                    ContentValues().apply {
+                        put("k", token)
+                        put("updated", updated)
+                        put("bytes", sealed)
+                    },
+                    SQLiteDatabase.CONFLICT_REPLACE,
+                )
+                .also { check(it != -1L) }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return stored
+    }
+
+    override fun draft(id: String): MailDraft? {
+        if (id.isBlank()) return null
+        val token = draftStorageKey(BuildConfig.ORIGIN, id)
+        val (updated, sealed) = readDraftSealed(token) ?: return null
+        return DraftCipher.unseal(key, draftAad(token, updated), sealed).takeIf { it.id == id }
+    }
+
+    override fun listDrafts(): List<DraftSummary> {
+        val tokens =
+            readableDatabase
+                .rawQuery("SELECT k FROM drafts ORDER BY updated DESC,rowid DESC", null)
+                .use { buildList { while (it.moveToNext()) add(it.getString(0)) } }
+        return buildList {
+            for (token in tokens) {
+                val (updated, sealed) = readDraftSealed(token) ?: continue
+                val summary = DraftCipher.unsealSummary(key, draftAad(token, updated), sealed)
+                if (draftStorageKey(BuildConfig.ORIGIN, summary.id) != token) {
+                    throw DraftFormatException("Draft key mismatch")
+                }
+                add(summary)
+            }
+        }
+    }
+
+    fun latestDraft(): MailDraft? {
+        val token =
+            readableDatabase
+                .rawQuery("SELECT k FROM drafts ORDER BY updated DESC,rowid DESC LIMIT 1", null)
+                .use { if (it.moveToFirst()) it.getString(0) else return null }
+        val (updated, sealed) = readDraftSealed(token) ?: return null
+        val loaded = DraftCipher.unseal(key, draftAad(token, updated), sealed)
+        if (draftStorageKey(BuildConfig.ORIGIN, loaded.id) != token) {
+            throw DraftFormatException("Draft key mismatch")
+        }
+        return loaded
+    }
+
+    fun draftCount(): Int =
+        readableDatabase.rawQuery("SELECT COUNT(*) FROM drafts", null).use {
+            if (it.moveToFirst()) it.getInt(0) else 0
+        }
+
+    fun hasDraft(id: String): Boolean {
+        if (id.isBlank()) return false
+        return readableDatabase
+            .rawQuery(
+                "SELECT 1 FROM drafts WHERE k=?",
+                arrayOf(draftStorageKey(BuildConfig.ORIGIN, id)),
+            )
+            .use { it.moveToFirst() }
+    }
+
+    override fun deleteDraft(id: String) {
+        if (id.isBlank()) return
+        writableDatabase.delete("drafts", "k=?", arrayOf(draftStorageKey(BuildConfig.ORIGIN, id)))
+    }
+
+    private fun readDraftSealed(token: String): Pair<Long, ByteArray>? {
+        val db = readableDatabase
+        db.beginTransaction()
+        try {
+            val (updated, length) =
+                db.rawQuery("SELECT updated,length(bytes) FROM drafts WHERE k=?", arrayOf(token))
+                    .use {
+                        if (!it.moveToFirst()) return null
+                        it.getLong(0) to it.getInt(1)
+                    }
+            if (length !in MIN_DRAFT_SEALED_BYTES..MAX_DRAFT_SEALED_BYTES) {
+                throw DraftFormatException("Invalid encrypted draft length")
+            }
+            val sealed = ByteArray(length)
+            for (i in 0 until length step CHUNK) {
+                db.rawQuery(
+                        "SELECT substr(bytes,?,?) FROM drafts WHERE k=?",
+                        arrayOf((i + 1).toString(), CHUNK.toString(), token),
+                    )
+                    .use {
+                        check(it.moveToFirst())
+                        it.getBlob(0).copyInto(sealed, i)
+                    }
+            }
+            db.setTransactionSuccessful()
+            return updated to sealed
+        } finally {
+            db.endTransaction()
+        }
     }
 }
 

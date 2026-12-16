@@ -9,7 +9,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -484,11 +483,11 @@ internal fun ScheduleRailMailRow(
                     scaleY = scale
                 }
                 .background(rowBackground)
-                .combinedClickable(
-                    onLongClick = onFile,
-                    onLongClickLabel = "File similar",
+                .mailRowGestures(
                     interactionSource = touch,
                     indication = androidx.compose.foundation.LocalIndication.current,
+                    onLongClick = onFile,
+                    onLongClickLabel = "File similar",
                     role = Role.Button,
                     onClick = onOpen,
                 )

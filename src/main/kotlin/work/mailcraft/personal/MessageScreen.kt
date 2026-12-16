@@ -192,12 +192,29 @@ internal fun DetailContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    if (!detail.excluded && detail.folder.equals("Inbox", true) && canFile) {
-                        androidx.compose.material3.TextButton(
-                            onClick = { action("file", detail.id) },
-                            modifier = Modifier.height(48.dp),
+                    if (!detail.excluded && canFile) {
+                        if (detail.folder.equals("Inbox", true)) {
+                            androidx.compose.material3.TextButton(
+                                onClick = { action("file", detail.id) },
+                                modifier = Modifier.height(48.dp),
+                            ) {
+                                androidx.compose.material3.Text(
+                                    "File similar",
+                                    color = palette.accent,
+                                )
+                            }
+                        } else if (
+                            detail.folder.isNotBlank() && detail.categories.any { it.isNotBlank() }
                         ) {
-                            androidx.compose.material3.Text("File similar", color = palette.accent)
+                            androidx.compose.material3.TextButton(
+                                onClick = { action("file", detail.id) },
+                                modifier = Modifier.height(48.dp),
+                            ) {
+                                androidx.compose.material3.Text(
+                                    "Move to Inbox",
+                                    color = palette.accent,
+                                )
+                            }
                         }
                     }
                     if (detail.folder.isNotBlank()) {

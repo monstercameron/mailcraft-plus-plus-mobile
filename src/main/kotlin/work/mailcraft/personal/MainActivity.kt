@@ -68,6 +68,18 @@ class MainActivity : ComponentActivity() {
     private var expiry = 0L
     private var watcher: Job? = null
     private var composer by mutableStateOf<String?>(null)
+    private var draftsOpen by mutableStateOf(false)
+    private var draftVersion by mutableStateOf(0)
+    private var editingDraft by mutableStateOf<MailDraft?>(null)
+    // The system file picker stops the activity. With Lock on exit, only
+    // an opaque draft identifier survives in memory until the next unlock.
+    private var pickingDraft: String? = null
+    private var selectedFile by mutableStateOf<Pair<String, Uri?>?>(null)
+    private val lockedFilePicker =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            pickingDraft?.let { selectedFile = it to uri }
+            pickingDraft = null
+        }
     private var deleting by mutableStateOf(false)
     private var actionsChanged = false
     // Returning to the list must not cancel an in-flight Gmail read receipt.
@@ -214,6 +226,20 @@ class MainActivity : ComponentActivity() {
                                     settingsOpen = true
                                 }
                             }
+                        } else if (draftsOpen) {
+                            DraftsScreen(
+                                vault = vault,
+                                refreshKey = draftVersion,
+                                onOpen = { draft ->
+                                    if (draftsOpen && session.isNotEmpty() && composer == null) {
+                                        editingDraft = draft
+                                        composer = draft.kind
+                                    }
+                                },
+                                onBack = ::handleBack,
+                                onNew = { action("new", "") },
+                                onDraftsChanged = { draftVersion++ },
+                            )
                         } else {
                             ReaderViews(
                                 ui.copy(
@@ -310,6 +336,41 @@ class MainActivity : ComponentActivity() {
                             },
                         )
                     }
+                LaunchedEffect(selectedFile, session, checking) {
+                    val (id, uri) = selectedFile ?: return@LaunchedEffect
+                    if (checking || session.isBlank() || SystemClock.elapsedRealtime() >= expiry)
+                        return@LaunchedEffect
+                    try {
+                        val draft = withContext(Dispatchers.IO) { checkNotNull(vault.draft(id)) }
+                        editingDraft =
+                            if (uri == null) draft
+                            else
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        val remaining =
+                                            MAX_FILE_BYTES -
+                                                draft.attachments.sumOf { it.data.size }
+                                        val file = contentResolver.pickFile(uri, remaining)
+                                        vault.saveDraft(
+                                            draft.copy(attachments = draft.attachments + file)
+                                        )
+                                    }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    announce("Couldn’t add file. Check access and size.")
+                                    draft
+                                }
+                        composer = draft.kind
+                        draftVersion++
+                        selectedFile = null
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        selectedFile = null
+                        announce("Open Drafts to resume your message.")
+                    }
+                }
                 composer?.let { modeName ->
                     val key = phone
                     if (key != null && session.isNotEmpty() && !checking)
@@ -319,8 +380,19 @@ class MainActivity : ComponentActivity() {
                             session,
                             key,
                             this@MainActivity,
+                            draft = editingDraft,
+                            lockedPicker =
+                                if (!lockEnabled) null
+                                else
+                                    { id ->
+                                        pickingDraft = id
+                                        lockedFilePicker.launch(arrayOf("*/*"))
+                                    },
+                            onDraftsChanged = { draftVersion++ },
                         ) { sent ->
+                            editingDraft = null
                             composer = null
+                            draftVersion++
                             if (sent) announce("Message sent")
                         }
                 }
@@ -400,6 +472,7 @@ class MainActivity : ComponentActivity() {
                         updated != null &&
                             readSync?.isActive != true &&
                             composer == null &&
+                            !draftsOpen &&
                             filingId == null &&
                             ui.loadingEdge == 0 &&
                             ui.retryEdge == 0 &&
@@ -498,6 +571,8 @@ class MainActivity : ComponentActivity() {
         dismissAnnouncement()
         watcher?.cancel()
         composer = null
+        draftsOpen = false
+        editingDraft = null
         deleting = false
         actionsChanged = false
         readSync?.cancel()
@@ -520,7 +595,11 @@ class MainActivity : ComponentActivity() {
         restoreMessage = null
         lockedEpoch++
         ui = ReaderState(notice = notice)
-        if (signOut) PhoneKey.forget(this)
+        if (signOut) {
+            pickingDraft = null
+            selectedFile = null
+            PhoneKey.forget(this)
+        }
         canResume = PhoneKey.remembered(this)
         checking = !entered
         val app = applicationContext
@@ -1071,6 +1150,7 @@ class MainActivity : ComponentActivity() {
                 detail = detail,
                 returnTo = if (ui.screen == "detail" || source.returnTo.isNotEmpty()) id else "",
                 saved = saved,
+                retryRead = false,
                 busy = false,
                 notice = "",
                 refreshing = false,
@@ -1084,16 +1164,33 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun markOpenedRead(row: MailRow) {
+    private fun markOpenedRead(row: MailRow, retry: Boolean = false) {
         val key = phone ?: return
         val current = session
         val parent = previous
-        val filtered = parent == "unread" || (parent == "folder" && ui.folderUnreadOnly)
-        ui = ui.copy(markingRead = true)
+        val filtered = ui.filtersUnread(parent)
+        ui = ui.copy(markingRead = true, notice = "", retryRead = false)
         readSync =
             lifecycleScope.launch {
                 try {
-                    val revision = writeMessageFlag(key, current, row, "read")
+                    // A failed request can still have reached Gmail. Check the latest
+                    // relay state before signing another operation.
+                    val alreadyRead =
+                        if (retry)
+                            withContext(Dispatchers.IO) {
+                                val latest = Relay.status(current) ?: throw RelayError(503)
+                                val page =
+                                    Relay.page(current, "detail", id = row.id, snapshot = latest)
+                                val found =
+                                    page.rows.singleOrNull()?.takeIf { it.id == row.id }
+                                        ?: throw RelayError(404)
+                                if (found.read) {
+                                    runCatching { vault.clearTemporary() }
+                                    page.snapshot
+                                } else null
+                            }
+                        else null
+                    val revision = alreadyRead ?: writeMessageFlag(key, current, row, "read")
                     if (current != session) return@launch
                     // The user can already be back at the list. Update its lightweight
                     // row, never replace it with an entire message body.
@@ -1107,7 +1204,8 @@ class MainActivity : ComponentActivity() {
                 } catch (e: Exception) {
                     if (current == session) {
                         val problem = "Could not mark read. " + actionError(e, false)
-                        if (ui.detail?.id == row.id) ui = ui.copy(notice = problem)
+                        if (ui.detail?.id == row.id)
+                            ui = ui.copy(notice = problem, retryRead = true)
                         else announce(problem)
                     }
                 } finally {
@@ -1199,9 +1297,9 @@ class MainActivity : ComponentActivity() {
     private fun changeMessage(kind: String, row: MailRow) {
         val current = session
         val key = phone ?: return
-        if (ui.busy || row.id != ui.detail?.id || previous == "saved") return
+        if (ui.busy || ui.markingRead || row.id != ui.detail?.id || previous == "saved") return
         val turn = ++generation
-        ui = ui.copy(busy = true, notice = "")
+        ui = ui.copy(busy = true, notice = "", retryRead = false)
         pending =
             lifecycleScope.launch {
                 try {
@@ -1223,11 +1321,7 @@ class MainActivity : ComponentActivity() {
                         actionsChanged = true
                         ui =
                             if (kind == "read" || kind == "unread")
-                                ui.afterRead(
-                                        row.id,
-                                        kind == "read",
-                                        previous == "unread" || ui.folderUnreadOnly,
-                                    )
+                                ui.afterRead(row.id, kind == "read", ui.filtersUnread(previous))
                                     .copy(busy = false)
                             else
                                 ui.copy(
@@ -1261,6 +1355,7 @@ class MainActivity : ComponentActivity() {
     private fun handleBack() {
         when {
             settingsOpen -> settingsOpen = false
+            draftsOpen -> draftsOpen = false
             checking || session.isEmpty() -> moveTaskToBack(true)
             SystemClock.elapsedRealtime() >= expiry -> expired()
             openingTurn == generation && ui.busy -> {
@@ -1270,10 +1365,7 @@ class MainActivity : ComponentActivity() {
                 ui = ui.copy(busy = false, loadingEdge = 0)
             }
             ui.screen == "detail" -> {
-                if (
-                    actionsChanged ||
-                        (ui.markingRead && (previous == "unread" || ui.folderUnreadOnly))
-                ) {
+                if (actionsChanged || (ui.markingRead && ui.filtersUnread(previous))) {
                     actionsChanged = false
                     load(
                         previous,
@@ -1353,7 +1445,20 @@ class MainActivity : ComponentActivity() {
             return
         }
         when (kind) {
-            "new" -> if (!ui.busy) composer = kind
+            "retryRead" -> {
+                val row = ui.detail ?: return
+                if (
+                    ui.retryRead &&
+                        !ui.busy &&
+                        !ui.markingRead &&
+                        !row.read &&
+                        row.id == value &&
+                        previous != "saved"
+                )
+                    markOpenedRead(row, retry = true)
+            }
+            "drafts" -> if (!ui.busy) draftsOpen = true
+            "new" -> if (!ui.busy || draftsOpen) composer = kind
             "reply",
             "replyAll",
             "forward",

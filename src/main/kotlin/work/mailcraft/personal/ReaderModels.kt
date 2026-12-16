@@ -40,6 +40,7 @@ data class ReaderState(
     val canFile: Boolean = true,
     val busy: Boolean = false,
     val markingRead: Boolean = false,
+    val retryRead: Boolean = false,
     val refreshing: Boolean = false,
     val notice: String = "",
     val folders: List<ReaderFolder> = emptyList(),
@@ -47,6 +48,11 @@ data class ReaderState(
     val folderUnreadOnly: Boolean = false,
     val trail: List<ReaderLocation> = emptyList(),
 )
+
+internal fun ReaderState.filtersUnread(source: String): Boolean =
+    source == "unread" ||
+        (source == "folder" && folderUnreadOnly) ||
+        (source == "search" && parseSearchQuery(query).readFilter == SearchReadFilter.Unread)
 
 internal val ReaderState.location: ReaderLocation
     get() = ReaderLocation(screen, query, folder, folderUnreadOnly, offset)

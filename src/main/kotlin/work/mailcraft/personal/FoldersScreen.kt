@@ -49,6 +49,19 @@ internal fun FoldersContent(
                 }
             }
 
+            item(key = "drafts") {
+                PlainListRow(
+                    LineGlyph.Write,
+                    palette.accent,
+                    "Drafts",
+                    "Unsent mail on this device",
+                    null,
+                    true,
+                    palette,
+                ) {
+                    action("drafts", "")
+                }
+            }
             item(key = "learned") {
                 PlainListRow(
                     LineGlyph.Star,

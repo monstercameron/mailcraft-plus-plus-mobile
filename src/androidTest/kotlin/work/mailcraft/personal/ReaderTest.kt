@@ -298,7 +298,7 @@ class ReaderTest {
         show(By.text("Message"))
         device.findObjects(By.clazz("android.widget.EditText")).last().text = "Unsaved draft"
         swipeBack(true)
-        show(By.text("Discard draft?"))
+        show(By.text("Save draft?"))
         device.pressBack()
         show(By.text("Unsaved draft"))
         swipeBack()
@@ -342,6 +342,51 @@ class ReaderTest {
     }
 
     @Test
+    fun combinedSearchTracksReadState() {
+        start()
+        signIn()
+        show(By.desc("Search")).click()
+        val query = "subject:quote is:unread"
+        show(By.clazz("android.widget.EditText")).text = query
+        show(By.text("1 result"))
+        show(By.descContains("Revised vendor quote")).click()
+        show(By.desc("Mark unread").enabled(true))
+        show(By.desc("Back")).click()
+        show(By.text("0 results"))
+        assertEquals(query, show(By.clazz("android.widget.EditText")).text)
+        show(By.desc("Inbox")).click()
+        show(By.descContains("Revised vendor quote")).click()
+        leaveUnread()
+        show(By.desc("Back")).click()
+        show(By.descContains("Revised vendor quote"))
+    }
+
+    @Test
+    fun middleSwipeNeverOpensUnreadMail() {
+        start()
+        signIn()
+        show(By.text("Unread")).click()
+        show(By.text("3 unread"))
+        device.waitForIdle()
+        val message = By.descContains("Sign-in code")
+        val y = show(message).visibleCenter.y
+        val left = device.displayWidth / 5
+        val right = device.displayWidth - left
+        for ((from, to) in listOf(left to right, right to left, left to left + 80)) {
+            device.swipe(from, y, to, y, 48)
+            device.waitForIdle()
+            show(message)
+            show(By.text("3 unread"))
+            assertFalse(device.hasObject(By.desc("Reply")))
+        }
+        show(message).click()
+        show(By.text("Sign-in code"))
+        leaveUnread()
+        show(By.desc("Back")).click()
+        show(By.text("3 unread"))
+    }
+
+    @Test
     fun openingLiveMailMarksReadAndUpdatesUnread() {
         start()
         signIn()
@@ -371,6 +416,8 @@ class ReaderTest {
         show(By.text("3 unread"))
         // The synthetic index has UID 3 but the fake Gmail server does not.
         show(By.descContains("Private appointment")).click()
+        show(By.textStartsWith("Could not mark read."))
+        show(By.text("Retry marking read")).click()
         show(By.textStartsWith("Could not mark read."))
         show(By.desc("Mark read").enabled(true))
         show(By.desc("Back")).click()
@@ -626,6 +673,179 @@ class ReaderTest {
     }
 
     @Test
+    fun documentPickerSurvivesLockAndSendsOnlyToFixture() {
+        start()
+        signIn()
+        enableLock()
+        val resolver = context.contentResolver
+        val filename = "Reader-sample-" + System.nanoTime() + ".txt"
+        val file =
+            checkNotNull(
+                resolver.insert(
+                    android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    android.content.ContentValues().apply {
+                        put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, filename)
+                        put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+                        put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+                    },
+                )
+            )
+        try {
+            checkNotNull(resolver.openOutputStream(file)).use {
+                it.write("synthetic document".toByteArray())
+            }
+            resolver.update(
+                file,
+                android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
+                },
+                null,
+                null,
+            )
+            show(By.desc("New message")).click()
+            show(By.text("Add Bcc")).click()
+            show(By.text("Bcc"))
+            val fields = device.findObjects(By.clazz("android.widget.EditText"))
+            fields[0].text = "team@example.org"
+            fields[1].text = "copy@example.org"
+            fields[2].text = "Fixture with a document"
+            fields.last().text = "Synthetic only"
+            device.waitForIdle()
+            if (!device.hasObject(By.text("Attach file")))
+                device.swipe(
+                    device.displayWidth / 2,
+                    device.displayHeight * 3 / 4,
+                    device.displayWidth / 2,
+                    device.displayHeight / 4,
+                    25,
+                )
+            show(By.text("Attach file")).click()
+            if (!device.wait(Until.hasObject(By.text(filename)), 3000L)) {
+                show(By.descContains("Show roots")).click()
+                show(By.text("Downloads")).click()
+            }
+            show(By.text(filename)).click()
+            show(By.text("Unlock"))
+            assertFalse(device.hasObject(By.text("Synthetic only")))
+            show(By.clazz("android.widget.EditText")).text = fixture
+            show(By.text("Unlock").enabled(true)).click()
+            show(By.text("Fixture with a document"))
+            show(By.text("copy@example.org"))
+            if (!device.hasObject(By.text(filename)))
+                device.swipe(
+                    device.displayWidth / 2,
+                    device.displayHeight * 3 / 4,
+                    device.displayWidth / 2,
+                    device.displayHeight / 4,
+                    25,
+                )
+            show(By.text(filename))
+            assertTrue(BuildConfig.HAS_FIXTURE && BuildConfig.ORIGIN == "https://localhost:18443")
+            show(By.text("Send").enabled(true)).click()
+            show(By.descContains("Revised vendor quote"))
+            assertFalse(
+                DeviceMail.get(context).listDrafts().any { it.subject == "Fixture with a document" }
+            )
+        } finally {
+            resolver.delete(file, null, null)
+        }
+    }
+
+    @Test
+    fun saveResumeAndDiscardDraft() {
+        start()
+        signIn()
+        show(By.desc("New message")).click()
+        show(By.text("Message"))
+        val fields = device.findObjects(By.clazz("android.widget.EditText"))
+        fields[0].text = "team@example.org"
+        fields[1].text = "Unfinished quote"
+        fields.last().text = "Work in progress"
+        show(By.text("Draft saved"))
+        show(By.desc("Close draft")).click()
+        show(By.text("Save draft")).click()
+        show(By.desc("Folders")).click()
+        show(By.text("Drafts")).click()
+        show(By.text("Unfinished quote")).click()
+        show(By.text("Work in progress"))
+        show(By.text("team@example.org"))
+        show(By.desc("Discard draft")).click()
+        show(By.text("Discard")).click()
+        show(By.text("No drafts"))
+        device.pressBack()
+        show(By.text("Saved on device"))
+    }
+
+    @Test
+    fun draftReopensWithBlindCopyQuoteAndLargeAttachment() {
+        val sample = ByteArray(3 * 1024 * 1024) { (it % 251).toByte() }
+        val draft =
+            MailDraft(
+                id = newDraftId(),
+                kind = "reply",
+                replyToId = "1".repeat(64),
+                to = "team@example.org",
+                bcc = "copy@example.org",
+                subject = "Private synthetic project",
+                body = "Internal draft marker",
+                includeOriginal = true,
+                quotedOriginal = "Original synthetic text",
+                attachments = listOf(OutboundFile("local.pdf", "application/pdf", sample)),
+            )
+        val first = DeviceMail(context)
+        try {
+            first.saveDraft(draft)
+            first.clearTemporary()
+            first.readableDatabase
+                .rawQuery(
+                    "SELECT instr(bytes,cast(? as blob)) FROM drafts WHERE k=?",
+                    arrayOf(draft.body, draftStorageKey(BuildConfig.ORIGIN, draft.id)),
+                )
+                .use {
+                    assertTrue(it.moveToFirst())
+                    assertEquals(0, it.getInt(0))
+                }
+        } finally {
+            first.close()
+        }
+        val next = DeviceMail(context)
+        try {
+            val restored = checkNotNull(next.draft(draft.id))
+            assertTrue(draft.sameContentAs(restored))
+            assertTrue(next.listDrafts().any { it.id == draft.id })
+            next.writableDatabase.execSQL(
+                "UPDATE drafts SET updated=updated+1 WHERE k=?",
+                arrayOf(draftStorageKey(BuildConfig.ORIGIN, draft.id)),
+            )
+            assertNull(runCatching { next.draft(draft.id) }.getOrNull())
+        } finally {
+            next.deleteDraft(draft.id)
+            next.close()
+        }
+    }
+
+    @Test
+    fun optionalRecipientsAndAttachmentsAreExplicit() {
+        val empty = org.json.JSONObject()
+        empty.addExtras("  ", emptyList())
+        assertEquals(0, empty.length())
+        val request = org.json.JSONObject()
+        val pdf = OutboundFile("sample.pdf", "application/pdf", byteArrayOf(1, 2, 3, -1))
+        request.addExtras(" copy@example.org ", listOf(pdf))
+        assertEquals("copy@example.org", request.getString("Bcc"))
+        val part = request.getJSONArray("Attachments").getJSONObject(0)
+        assertEquals(pdf.name, part.getString("Name"))
+        assertEquals(pdf.type, part.getString("Type"))
+        assertArrayEquals(
+            pdf.data,
+            android.util.Base64.decode(part.getString("Data"), android.util.Base64.DEFAULT),
+        )
+        assertTrue(runCatching { request.addExtras("", List(6) { pdf }) }.isFailure)
+        val tooBig = OutboundFile("large.pdf", "application/pdf", ByteArray(MAX_FILE_BYTES))
+        assertTrue(runCatching { request.addExtras("", listOf(tooBig, pdf)) }.isFailure)
+    }
+
+    @Test
     fun messageControlsAndCompose() {
         start()
         signIn()
@@ -668,6 +888,20 @@ class ReaderTest {
     }
 
     @Test
+    fun previewReturnToInboxWithoutChangingMail() {
+        start()
+        signIn()
+        show(By.desc("Folders")).click()
+        show(By.text("Travel")).click()
+        show(By.descContains("Travel receipt")).click()
+        show(By.text("Move to Inbox")).click()
+        show(By.textContains("Travel \u2192 Inbox"))
+        show(By.text("Cancel")).click()
+        show(By.desc("Back")).click()
+        show(By.descContains("Travel receipt"))
+    }
+
+    @Test
     fun learnedFilingPreviewApplyAndUndo() {
         start()
         signIn()
@@ -675,6 +909,7 @@ class ReaderTest {
         show(By.text("Learned Filing"))
         show(By.text("Travel"))
         show(By.text("Preview matches")).click()
+        show(By.textContains("1 Inbox match "))
         show(By.text("Apply to 1")).click()
         show(By.text("Undo last batch"))
         show(By.text("Done")).click()

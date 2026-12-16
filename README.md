@@ -29,18 +29,18 @@ Use relay **v0.17.0** or newer for All Mail and on-demand sync. The app works wi
 
 Use the pencil for a new message. In an open message, the star and envelope are at the top. Reply, reply all, forward and move to Gmail Trash are within thumb reach at the bottom. Use Previous and Next to step through the list in reading order. On smaller screens with large text, arrows take their place. The star is private to MailCraft. Opening an unread message marks it read in Gmail. Tap the envelope to mark it unread again. List previews and copies opened from **Saved on device** leave Gmail unchanged. Delete moves mail to Gmail Trash. Saved offline copies stay on the phone until you remove them.
 
-These controls require relay **v0.20.0** or later. Connect Gmail sending from the web client first. The editor supports To, Cc, subject and plain text. Replies can include the original text. Forwards include the visible text without images or attachments.
+These controls require relay **v0.20.0** or later. Connect Gmail sending from the web client first. On relay **v0.21.0** or later, add Bcc recipients and attach up to five files (5 MiB total). Replies can include the original text. Forwarding includes the visible text. Choose any files you want to send explicitly. Find unsent messages under **Folders → Drafts** on this phone.
 
 ### Learned Filing
 
-With relay **v0.19.0** or later, long-press an Inbox message or tap **File similar** while reading. Choose a private category or keep the message in Inbox. Preview the sender, subject phrase or conversation before confirming. You can include other Inbox matches and remember the decision for new arrivals independently. Open **Folders → Learned Filing** to undo the latest batch or forget a future match.
+With relay **v0.19.0** or later, long-press an Inbox message or tap **File similar** while reading. Choose a private category or keep the message in Inbox. Preview the sender, subject phrase or conversation before confirming. You can include other Inbox matches and remember the decision for new arrivals independently. In a private category, use **Move to Inbox** to return just the open message and keep the rule for future mail. Open **Folders → Learned Filing** to undo the latest batch or forget a future match.
 
 The phone signs each change with its enrolled key. The relay shows approved changes immediately. The web editing tab applies the existing MailCraft category rule when it syncs and handles future matches with automatic filtering. Gmail stays unchanged. No Jev credits are used for the preview.
 
 ### What you can do
 
 - **Catch deadlines.** See overdue mail, today's deadlines and tomorrow's commitments first. Important includes filed mail. Swipe back or tap the arrow to return to your list. Opening All Mail from Folders takes you back to Folders.
-- **Find something fast.** Search senders, subjects, folders, categories, summaries and previews. Copy a recent code in one tap. A **Check expiry** hint appears when the phone recognizes a time limit in minutes that may have passed. You can still copy the code. Never-scan exclusions also apply on the phone.
+- **Find something fast.** Search senders, subjects, folders, categories, summaries and previews. Combine filters like `from:team subject:quote is:unread` on relay v0.21.0 or later. Copy a recent code in one tap. A **Check expiry** hint appears when the phone recognizes a time limit in minutes that may have passed. You can still copy the code. Never-scan exclusions also apply on the phone.
 - **Check private folders.** See unread and read counts below each folder name, including messages outside the visible list. Choose **All** or **Unread** inside a folder. Unread covers the entire folder and stays selected through refresh and opening a message. Folder filtering requires relay v0.18.0 or later.
 - **Read comfortably.** Choose system, light or dark mode. Read formatted email with images hidden. Show them once or remember a choice for that message.
 - **Manage this phone.** The Settings gear opens appearance, mail alerts, app lock, updates and sign-out. Back returns to the same message or list.

@@ -103,6 +103,13 @@ fun ReaderViews(state: ReaderState, action: (String, String) -> Unit) {
                 if (notice.isNotBlank())
                     Column {
                         NoticeBanner(notice, palette)
+                        if (state.screen == "detail" && state.retryRead && state.detail != null)
+                            androidx.compose.material3.TextButton(
+                                enabled = !state.busy && !state.markingRead,
+                                onClick = { action("retryRead", state.detail.id) },
+                            ) {
+                                Text("Retry marking read")
+                            }
                         if (state.retryEdge != 0 || state.staleWindow)
                             androidx.compose.material3.TextButton(
                                 onClick = { action("retryMore", "") }
@@ -245,7 +252,8 @@ private fun ReaderTopBar(
                 if (codeCount == 1) "1 recent code" else "$codeCount recent codes"
             }
             state.screen == "search" ->
-                if (state.query.isBlank()) "Mail, deadlines & codes" else "$count results"
+                if (state.query.isBlank()) "Mail, deadlines & codes"
+                else if (count == "1") "1 result" else "$count results"
             state.screen == "saved" -> "Encrypted on this phone"
             state.screen == "all" -> "Newest first"
             state.screen == "folders" -> "${state.folders.size} folders"

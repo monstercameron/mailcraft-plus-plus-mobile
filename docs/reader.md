@@ -64,10 +64,16 @@ The reader allows screenshots and screen recordings. Visible messages and verifi
 
 Choose **File similar** on an Inbox message. Preview up to five subjects and the total before applying. Use a phrase of three or more characters to narrow the results to a subset of the same sender. Each batch is limited to 500 messages. Thread matching needs message IDs. If the mailbox changes while reviewing a preview, reload and check the new results.
 
+On Mobile v0.23.0 with relay v0.21.0, open a categorized message and choose **Move to Inbox** to preview and return just that message. This keeps the rule for future mail and leaves Gmail unchanged.
+
 Filing requires an enrolled phone on relay v0.19.0 or newer. The reader token cannot change mail by itself. Android signs the exact request with the enrolled key and requires biometric confirmation for biometric keys. The relay keeps corrections in its encrypted database. Independent background notifications have no filing or message access.
 
 ## Writing and changing messages
 
-With v0.20.0 or newer on both sides, use the pencil on a mail list or the action row above an open message. The phone asks for the visible reply addresses and shows them for review. Reply all omits your account, duplicates and hidden recipients. A reply can include the original text. A forward contains the text shown by the reader. Neither includes files or inline images. Drafts live in the editor until you send or close it. Closing an edited draft asks before discarding. Locking the app or losing its process clears the draft.
+With v0.20.0 or newer on both sides, use the pencil on a mail list or the action row above an open message. The phone asks for the visible reply addresses and shows them for review. Reply all omits your account, duplicates and hidden recipients. A reply can include the original text. A forward contains the text shown by the reader. Original files and inline images stay out of the new message. With Mobile v0.23.0 and relay v0.21.0, you can add Bcc and choose up to five files totalling 5 MiB. Review the filenames before sending.
+
+Find encrypted drafts under **Folders → Drafts** on the same device. This includes files added to a draft. A saved draft is local to this installation and does not appear in Gmail Drafts. Sending successfully or discarding the draft removes the local copy.
+
+Combine search terms with `from:`, `subject:`, `is:read`, `is:unread`, `after:2026-03-01` and `before:2026-04-01`. Dates use UTC and include the start day up to the beginning of the end day. Search covers the synced Inbox and private folders.
 
 Mail actions use a separate request signed by the enrolled phone. The relay checks freshness and consumes each signed request once. If delivery is uncertain, check Gmail Sent before composing the same message again. Marking important updates MailCraft. Marking read or unread changes Gmail. Confirming Delete moves the message to Gmail Trash. A permanent saved copy can still be opened from Saved on device.

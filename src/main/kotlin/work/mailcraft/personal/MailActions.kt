@@ -3,6 +3,8 @@
 package work.mailcraft.personal
 
 import android.app.Activity
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -19,6 +21,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import java.util.UUID
 import kotlinx.coroutines.*
 import org.json.JSONObject
@@ -133,11 +138,15 @@ internal suspend fun submitMailAction(
     key: PhoneKey,
     token: String,
     input: JSONObject,
+    bcc: String = "",
+    attachments: List<OutboundFile> = emptyList(),
 ): JSONObject {
+    withContext(Dispatchers.Default) { input.addExtras(bcc, attachments) }
     input
         .put("Nonce", UUID.randomUUID().toString().replace("-", ""))
         .put("At", System.currentTimeMillis() / 1000)
-    val proof = key.signMailAction(activity, input.toString())
+    val payload = withContext(Dispatchers.Default) { input.toString() }
+    val proof = key.signMailAction(activity, payload)
     return withContext(Dispatchers.IO) { Relay.mailAction(token, input, proof) }
 }
 
@@ -147,8 +156,11 @@ internal fun actionError(e: Exception, sending: Boolean): String {
         401,
         403 -> "Sign in again to use mail controls."
         404 -> "Message unavailable. Return to the list and refresh."
-        409 -> "This action expired or was already received. Refresh to check the result."
-        413 -> "Message is too long. Shorten the text and try again."
+        409 ->
+            if (sending) "Send status unknown. Check Gmail Sent before trying again."
+            else "Gmail couldn’t confirm this message. Pull down to refresh the list."
+        410 -> "The message is no longer in Gmail Inbox. Pull down to refresh the list."
+        413 -> "Message is too large. Remove a file or shorten the text."
         422,
         400 -> "Check the recipient addresses and subject."
         428 ->
@@ -195,52 +207,255 @@ internal fun MailEditor(
     token: String,
     key: PhoneKey,
     activity: Activity,
+    draft: MailDraft? = null,
+    lockedPicker: ((String) -> Unit)? = null,
+    onDraftsChanged: () -> Unit = {},
     close: (Boolean) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val forward = kind == "forward"
-    val replying = kind == "reply" || kind == "replyAll"
-    var from by remember { mutableStateOf("") }
-    var to by remember { mutableStateOf("") }
-    var showCc by remember { mutableStateOf(kind == "replyAll") }
-    var cc by remember { mutableStateOf("") }
-    var subject by remember { mutableStateOf(subjectFor(kind, row?.subject.orEmpty())) }
-    var body by remember {
-        mutableStateOf(if (forward && row != null) quotedMessage(row, true) else "")
+    val draftId = remember(draft?.id) { draft?.id?.takeIf { it.isNotBlank() } ?: newDraftId() }
+    val effectiveKind =
+        remember(kind, draftId) { draft?.kind?.takeIf { it in VALID_DRAFT_KINDS } ?: kind }
+    val forward = effectiveKind == "forward"
+    val replying = effectiveKind == "reply" || effectiveKind == "replyAll"
+    val targetId =
+        remember(row?.id, draftId) {
+            draft?.replyToId?.ifEmpty { row?.id.orEmpty() } ?: row?.id.orEmpty()
+        }
+    val vault = remember(activity) { DeviceMail.get(activity.applicationContext) }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    val latestDraftsChanged by rememberUpdatedState(onDraftsChanged)
+    fun notifyDraftsChanged() {
+        mainHandler.post { latestDraftsChanged() }
     }
-    var include by remember { mutableStateOf(replying && row?.body?.isNotBlank() == true) }
-    var ready by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf("") }
-    var discard by remember { mutableStateOf(false) }
-    var edited by remember { mutableStateOf(false) }
-    var uncertain by remember { mutableStateOf(false) }
-    var attempt by remember { mutableIntStateOf(0) }
+    val persister =
+        remember(draftId) {
+            DraftPersister(vault, draftId, initial = draft, enqueue = vault::enqueueDraftWork)
+        }
+
+    var from by remember(draftId) { mutableStateOf(draft?.from.orEmpty()) }
+    var to by remember(draftId) { mutableStateOf(draft?.to.orEmpty()) }
+    var cc by remember(draftId) { mutableStateOf(draft?.cc.orEmpty()) }
+    var bcc by remember(draftId) { mutableStateOf(draft?.bcc.orEmpty()) }
+    var showCc by
+        remember(draftId) {
+            mutableStateOf(effectiveKind == "replyAll" || draft?.cc?.isNotEmpty() == true)
+        }
+    var showBcc by remember(draftId) { mutableStateOf(draft?.bcc?.isNotEmpty() == true) }
+    var subject by
+        remember(draftId) {
+            mutableStateOf(draft?.subject ?: subjectFor(effectiveKind, row?.subject.orEmpty()))
+        }
+    var body by
+        remember(draftId) {
+            mutableStateOf(
+                draft?.body ?: (if (forward && row != null) quotedMessage(row, true) else "")
+            )
+        }
+    val quotedOriginal =
+        remember(draftId, row?.id) {
+            draft?.quotedOriginal?.ifEmpty {
+                if (replying && row != null && row.body.isNotEmpty()) quotedMessage(row, false)
+                else ""
+            }
+                ?: if (replying && row != null && row.body.isNotEmpty()) quotedMessage(row, false)
+                else ""
+        }
+    var include by
+        remember(draftId) {
+            mutableStateOf(draft?.includeOriginal ?: (replying && quotedOriginal.isNotEmpty()))
+        }
+    var attachments by remember(draftId) { mutableStateOf(draft?.attachments ?: emptyList()) }
+    var attachmentsVersion by remember(draftId) { mutableIntStateOf(0) }
+    var ready by remember(draftId) { mutableStateOf(false) }
+    var busy by remember(draftId) { mutableStateOf(false) }
+    var error by remember(draftId) { mutableStateOf("") }
+    var draftError by remember(draftId) { mutableStateOf("") }
+    var discard by remember(draftId) { mutableStateOf(false) }
+    var confirmDiscardOnly by remember(draftId) { mutableStateOf(false) }
+    var edited by remember(draftId) { mutableStateOf(false) }
+    var savedInStore by remember(draftId) { mutableStateOf(draft != null) }
+    var savingDraft by remember(draftId) { mutableStateOf(false) }
+    var uncertain by remember(draftId) { mutableStateOf(false) }
+    var attempt by remember(draftId) { mutableIntStateOf(0) }
+
+    fun buildSnapshot(files: List<OutboundFile> = attachments) =
+        MailDraft(
+            id = draftId,
+            kind = effectiveKind,
+            replyToId = targetId,
+            from = from,
+            to = to,
+            cc = cc,
+            bcc = bcc,
+            subject = subject,
+            body = body,
+            includeOriginal = include,
+            quotedOriginal = quotedOriginal,
+            attachments = files,
+        )
+
+    val overLimit =
+        remember(
+            effectiveKind,
+            targetId,
+            from,
+            to,
+            cc,
+            bcc,
+            subject,
+            body,
+            quotedOriginal,
+            attachmentsVersion,
+        ) {
+            buildSnapshot().exceedsLimit()
+        }
+    var addingFile by remember(draftId) { mutableStateOf(false) }
+    val hasRecipient = to.isNotBlank() || cc.isNotBlank() || bcc.isNotBlank()
+    val hasContent = body.isNotBlank() || attachments.isNotEmpty()
+    val recipientEnabled = !busy && (ready || draft != null || !replying)
+
     val title =
-        when (kind) {
+        when (effectiveKind) {
             "reply" -> "Reply"
             "replyAll" -> "Reply all"
             "forward" -> "Forward"
             else -> "New message"
         }
+
     fun dismiss() {
         if (!busy) {
             if (edited) discard = true else close(false)
         }
     }
-    LaunchedEffect(attempt) {
+
+    fun saveDraftAndClose(pick: ((String) -> Unit)? = null) {
+        if (busy || overLimit) return
+        val snap = buildSnapshot()
+        if (snap.exceedsLimit()) {
+            draftError = DRAFT_TOO_LARGE
+            discard = false
+            return
+        }
+        busy = true
+        discard = false
+        draftError = ""
+        scope.launch {
+            try {
+                withContext(NonCancellable + Dispatchers.IO) { persister.saveNow(snap) }
+                savedInStore = true
+                notifyDraftsChanged()
+                pick?.invoke(snap.id)
+                close(false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: DraftTooLargeException) {
+                draftError = DRAFT_TOO_LARGE
+            } catch (_: Exception) {
+                draftError = "Could not save draft on this device."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun discardAndClose() {
+        if (busy) return
+        busy = true
+        discard = false
+        confirmDiscardOnly = false
+        draftError = ""
+        scope.launch {
+            try {
+                withContext(NonCancellable + Dispatchers.IO) { persister.finalizeAndDelete() }
+                notifyDraftsChanged()
+                close(false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                draftError = "Could not discard draft on this device."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    LaunchedEffect(
+        draftId,
+        edited,
+        from,
+        to,
+        cc,
+        bcc,
+        subject,
+        body,
+        include,
+        quotedOriginal,
+        attachmentsVersion,
+        overLimit,
+    ) {
+        if (!edited || persister.isFinalized || overLimit) return@LaunchedEffect
+        delay(700L)
+        val snap = buildSnapshot()
+        if (persister.isFinalized || snap.exceedsLimit()) {
+            return@LaunchedEffect
+        }
+        savingDraft = true
+        try {
+            val (saved, changed) = withContext(Dispatchers.IO) { persister.saveIfChanged(snap) }
+            if (saved != null) {
+                savedInStore = true
+                draftError = ""
+                if (changed) notifyDraftsChanged()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: DraftTooLargeException) {
+            draftError = DRAFT_TOO_LARGE
+        } catch (_: Exception) {
+            draftError = "Could not autosave draft on this device."
+        } finally {
+            savingDraft = false
+        }
+    }
+
+    val latestFlush by rememberUpdatedState {
+        if ((edited || savedInStore) && !persister.isFinalized) {
+            val snap = buildSnapshot()
+            if (!snap.exceedsLimit()) {
+                persister.enqueueFlush(snap) { notifyDraftsChanged() }
+            }
+        }
+    }
+    DisposableEffect(activity, draftId) {
+        val lifecycle = (activity as? LifecycleOwner)?.lifecycle
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                latestFlush()
+            }
+        }
+        lifecycle?.addObserver(observer)
+        onDispose {
+            lifecycle?.removeObserver(observer)
+            latestFlush()
+        }
+    }
+
+    LaunchedEffect(draftId, attempt) {
         error = ""
         try {
             val response =
                 withContext(Dispatchers.IO) {
                     Relay.mailAction(
                         token,
-                        JSONObject().put("Action", "prepare").put("ID", row?.id.orEmpty()),
+                        JSONObject().put("Action", "prepare").put("ID", targetId),
                     )
                 }
             from = response.getString("From")
-            if (replying) to = response.getString("To")
-            if (kind == "replyAll") cc = response.getString("Cc")
+            if (draft == null && !edited) {
+                if (replying && to.isEmpty()) to = response.getString("To")
+                if (effectiveKind == "replyAll" && cc.isEmpty()) cc = response.getString("Cc")
+            }
             ready = response.getBoolean("Ready")
             if (!ready) error = "Connect Gmail sending in MailCraft on the web."
         } catch (e: CancellationException) {
@@ -249,37 +464,65 @@ internal fun MailEditor(
             error = actionError(e, false)
         }
     }
+
     fun send() {
-        if (!ready || busy || uncertain) return
+        if (!ready || busy || addingFile || uncertain || overLimit) return
         val text =
-            if (include && row != null) body.trimEnd() + "\n\n" + quotedMessage(row, false)
+            if (include && quotedOriginal.isNotEmpty()) body.trimEnd() + "\n\n" + quotedOriginal
             else body
         val input =
             JSONObject()
-                .put("Action", kind)
-                .put("ID", row?.id.orEmpty())
+                .put("Action", effectiveKind)
+                .put("ID", targetId)
                 .put("From", from)
                 .put("To", to.trim())
                 .put("Cc", cc.trim())
                 .put("Subject", subject)
                 .put("Text", text)
+        val snap = buildSnapshot()
         busy = true
         error = ""
         scope.launch {
             try {
-                val response = submitMailAction(activity, key, token, input)
+                if ((edited || savedInStore) && !snap.exceedsLimit()) {
+                    val (saved, changed) =
+                        withContext(Dispatchers.IO) {
+                            runCatching { persister.saveIfChanged(snap) }
+                                .getOrDefault(null to false)
+                        }
+                    if (saved != null) {
+                        savedInStore = true
+                        if (changed) notifyDraftsChanged()
+                    }
+                }
+                val response =
+                    submitMailAction(
+                        activity,
+                        key,
+                        token,
+                        input,
+                        bcc = bcc.trim(),
+                        attachments = attachments,
+                    )
                 if (response.optString("status") != "sent") throw RelayError(504)
+                withContext(NonCancellable + Dispatchers.IO) {
+                    runCatching { persister.finalizeAndDelete() }
+                }
+                notifyDraftsChanged()
                 close(true)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 error = actionError(e, true)
-                uncertain = e !is UnlockDismissed && (e !is RelayError || e.status == 504)
+                uncertain =
+                    e !is UnlockDismissed &&
+                        (e !is RelayError || e.status == 504 || e.status == 409)
             } finally {
                 busy = false
             }
         }
     }
+
     Dialog(
         onDismissRequest = { dismiss() },
         properties =
@@ -302,17 +545,43 @@ internal fun MailEditor(
                     ) {
                         dismiss()
                     }
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            title,
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (savingDraft || savedInStore) {
+                            Text(
+                                if (savingDraft) "Saving draft…" else "Draft saved",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (savedInStore && !busy) {
+                        AccessibleIconAction(
+                            LineGlyph.Trash,
+                            "Discard draft",
+                            MaterialTheme.colorScheme.error,
+                            true,
+                        ) {
+                            confirmDiscardOnly = true
+                        }
+                    }
                     Button(
                         onClick = { send() },
                         enabled =
-                            ready && !busy && !uncertain && to.isNotBlank() && body.isNotBlank(),
+                            ready &&
+                                !busy &&
+                                !addingFile &&
+                                !uncertain &&
+                                !overLimit &&
+                                hasRecipient &&
+                                hasContent,
                     ) {
                         Text(if (busy) "Sending…" else "Send")
                     }
@@ -326,6 +595,14 @@ internal fun MailEditor(
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
                     if (!ready) TextButton(onClick = { attempt++ }) { Text("Retry") }
+                }
+                val visibleDraftError = if (overLimit) DRAFT_TOO_LARGE else draftError
+                if (visibleDraftError.isNotBlank()) {
+                    Text(
+                        visibleDraftError,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                    )
                 }
                 Column(
                     Modifier.fillMaxWidth()
@@ -342,22 +619,31 @@ internal fun MailEditor(
                             to = it
                             edited = true
                         },
-                        enabled = ready && !busy,
+                        enabled = recipientEnabled,
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("To") },
-                        trailingIcon =
-                            if (!showCc && cc.isEmpty()) {
-                                {
-                                    TextButton(
-                                        onClick = { showCc = true },
-                                        enabled = ready && !busy,
-                                    ) {
-                                        Text("Add Cc")
-                                    }
-                                }
-                            } else null,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                     )
+                    if ((!showCc && cc.isEmpty()) || (!showBcc && bcc.isEmpty())) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (!showCc && cc.isEmpty()) {
+                                TextButton(
+                                    onClick = { showCc = true },
+                                    enabled = recipientEnabled,
+                                ) {
+                                    Text("Add Cc")
+                                }
+                            }
+                            if (!showBcc && bcc.isEmpty()) {
+                                TextButton(
+                                    onClick = { showBcc = true },
+                                    enabled = recipientEnabled,
+                                ) {
+                                    Text("Add Bcc")
+                                }
+                            }
+                        }
+                    }
                     if (showCc || cc.isNotEmpty())
                         OutlinedTextField(
                             value = cc,
@@ -365,9 +651,21 @@ internal fun MailEditor(
                                 cc = it
                                 edited = true
                             },
-                            enabled = ready && !busy,
+                            enabled = recipientEnabled,
                             modifier = Modifier.fillMaxWidth(),
                             label = { Text("Cc") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        )
+                    if (showBcc || bcc.isNotEmpty())
+                        OutlinedTextField(
+                            value = bcc,
+                            onValueChange = {
+                                bcc = it
+                                edited = true
+                            },
+                            enabled = recipientEnabled,
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Bcc") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                         )
                     OutlinedTextField(
@@ -383,7 +681,7 @@ internal fun MailEditor(
                     )
                     if (forward)
                         Text(
-                            "Forwarding visible text only. Attachments and images are omitted.",
+                            "Original files and images are omitted. Attach any files you want to forward.",
                             style = MaterialTheme.typography.bodySmall,
                         )
                     OutlinedTextField(
@@ -399,14 +697,38 @@ internal fun MailEditor(
                         keyboardOptions =
                             KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     )
-                    if (replying && row != null && row.body.isNotEmpty()) {
+                    OutboundFiles(
+                        files = attachments,
+                        enabled = !busy,
+                        onLoading = { addingFile = it },
+                        pickAfterSave = lockedPicker?.let { pick -> { saveDraftAndClose(pick) } },
+                        onChange = { nextFiles ->
+                            val candidate = buildSnapshot(files = nextFiles)
+                            if (nextFiles.size > attachments.size && candidate.exceedsLimit()) {
+                                draftError = DRAFT_TOO_LARGE
+                            } else {
+                                draftError = ""
+                                attachments = nextFiles
+                                attachmentsVersion++
+                                edited = true
+                            }
+                        },
+                    )
+                    if (replying && quotedOriginal.isNotEmpty()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(include, { include = it }, enabled = !busy)
+                            Checkbox(
+                                include,
+                                {
+                                    include = it
+                                    edited = true
+                                },
+                                enabled = !busy,
+                            )
                             Text("Include original text")
                         }
                         if (include)
                             Text(
-                                quotedMessage(row, false),
+                                quotedOriginal,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -418,9 +740,32 @@ internal fun MailEditor(
     if (discard)
         AlertDialog(
             onDismissRequest = { discard = false },
-            title = { Text("Discard draft?") },
-            text = { Text("Your unsent changes will be lost.") },
-            confirmButton = { TextButton(onClick = { close(false) }) { Text("Discard") } },
+            title = { Text("Save draft?") },
+            text = {
+                Text("Save your encrypted draft on this device to finish later, or discard it.")
+            },
+            confirmButton = {
+                TextButton(onClick = { discardAndClose() }) {
+                    Text("Discard", color = MaterialTheme.colorScheme.error)
+                }
+                TextButton(enabled = !overLimit, onClick = { saveDraftAndClose() }) {
+                    Text("Save draft")
+                }
+            },
             dismissButton = { TextButton(onClick = { discard = false }) { Text("Keep editing") } },
+        )
+    if (confirmDiscardOnly)
+        AlertDialog(
+            onDismissRequest = { confirmDiscardOnly = false },
+            title = { Text("Discard draft?") },
+            text = { Text("This encrypted draft will be removed from this device.") },
+            confirmButton = {
+                TextButton(onClick = { discardAndClose() }) {
+                    Text("Discard", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDiscardOnly = false }) { Text("Keep editing") }
+            },
         )
 }
