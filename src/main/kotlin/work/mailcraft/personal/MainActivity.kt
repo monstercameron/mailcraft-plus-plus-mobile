@@ -3,6 +3,7 @@
 package work.mailcraft.personal
 
 import android.Manifest
+import android.app.ActivityManager
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -195,6 +196,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         } else if (session.isEmpty()) {
+                            BackHandler(enabled = !covered) { moveTaskToBack(true) }
                             key(lockedEpoch) {
                                 SignIn(
                                     ui.busy,
@@ -427,8 +429,32 @@ class MainActivity : ComponentActivity() {
     private var canResume by mutableStateOf(false)
     private var entered = false
 
+    // A caller can exclude the root task even when our manifest allows Recents.
+    // Repair the task itself, including one reused after an update. A locked
+    // reader still hides its thumbnail through setRecentsScreenshotEnabled.
+    private fun keepReaderInRecents() {
+        if (!isTaskRoot || isFinishing) return
+        val current = taskId
+        try {
+            val tasks = getSystemService(ActivityManager::class.java)?.appTasks ?: return
+            for (task in tasks) {
+                val info = task.taskInfo ?: continue
+                if (info.taskId != current || info.baseIntent.component != componentName) continue
+                if (info.baseIntent.flags and Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS != 0) {
+                    task.setExcludeFromRecents(false)
+                }
+                return
+            }
+        } catch (_: IllegalArgumentException) {
+            // The task was removed while we were reading its state.
+        } catch (_: SecurityException) {
+            // Device policy can restrict task management.
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        keepReaderInRecents()
         if (entered) return
         entered = true
         lockEnabled = PhoneKey.lockEnabled(this)

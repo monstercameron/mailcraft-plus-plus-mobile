@@ -8,7 +8,7 @@ Short Android toasts confirm changes to mail alerts, app lock and appearance wit
 
 ## Local storage
 
-Scroll through mail lists in either direction. The app loads 30 messages at a time and keeps up to 120 rows in the active list. Use **Previous** and **Next** inside an open message to step to its neighbors, even across a batch boundary. Pull down to refresh. Switching apps keeps the current screen when App lock is off. Android can still reclaim the process.
+Scroll through mail lists in either direction. The app loads 30 messages at a time and keeps up to 120 rows in the active list. Use **Previous** and **Next** inside an open message to step to its neighbors, even across a batch boundary. Pull down to refresh. MailCraft uses one card in Android’s Recent Apps. Opening the app repairs a hidden card left by an external launch. With App lock off, you can switch back to the current screen. With App lock on, the card hides the mail preview and returning requires unlocking. Android can still reclaim the process.
 
 Android caches ordinary list pages for 15 minutes and opened messages for 24 hours. Up to 128 temporary records or 32 MiB are retained. Expired records are pruned during cache use. A change in mailbox revision invalidates cached results for that view. Search and Codes list pages bypass the cache.
 

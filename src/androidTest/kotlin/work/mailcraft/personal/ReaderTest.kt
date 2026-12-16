@@ -566,6 +566,49 @@ class ReaderTest {
     }
 
     @Test
+    fun excludedTaskReturnsToRecentsAndKeepsItsOpenMessage() {
+        val activity = start()
+        val manager =
+            checkNotNull(context.getSystemService(android.app.ActivityManager::class.java))
+        fun currentTask() = manager.appTasks.single { it.taskInfo?.taskId == activity.taskId }
+        fun excluded() =
+            checkNotNull(currentTask().taskInfo).baseIntent.flags and
+                Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS != 0
+
+        signIn()
+        show(By.descContains("Revised vendor quote")).click()
+        show(By.text("AI summary"))
+        // Simulate a task inherited from an external launch, then re-enter it
+        // from the launcher. The existing task must be repaired in place.
+        currentTask().setExcludeFromRecents(true)
+        assertTrue(excluded())
+        device.pressHome()
+        assertTrue(device.wait(Until.gone(By.text("AI summary")), 5000))
+        context.startActivity(
+            Intent.makeMainActivity(activity.componentName)
+                .addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+                )
+        )
+        show(By.text("AI summary"))
+        assertFalse(excluded())
+        context.startActivity(
+            Intent(android.provider.Settings.ACTION_SETTINGS)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+        assertTrue(device.wait(Until.gone(By.text("AI summary")), 5000))
+        assertFalse(excluded())
+        currentTask().moveToFront()
+        show(By.text("AI summary"))
+        assertEquals(
+            1,
+            manager.appTasks.count { it.taskInfo?.baseIntent?.component == activity.componentName },
+        )
+        settings()
+        signOut()
+    }
+
+    @Test
     fun rememberOnlyOnThisPhone() {
         val task = start().taskId
         signIn()
